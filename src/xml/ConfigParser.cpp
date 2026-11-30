@@ -311,13 +311,13 @@ void ConfigParser::connectTags(const ConfigurationContext &context, std::vector<
 
     pDefSubTag->_configuredNamespaces[pDefSubTag->_namespace] = true;
     pDefSubTag->readAttributes(subtag->m_aAttributes, subtag->location);
-    pDefSubTag->_listener.xmlTagCallback(context, *pDefSubTag);
+    pDefSubTag->_listener.xmlTagCallback(context, *pDefSubTag, subtag->location);
     pDefSubTag->_configured = true;
 
     connectTags(context, pDefSubTag->_subtags, subtag->m_aSubTags);
 
     pDefSubTag->areAllSubtagsConfigured(subtag->location);
-    pDefSubTag->_listener.xmlEndTagCallback(context, *pDefSubTag);
+    pDefSubTag->_listener.xmlEndTagCallback(context, *pDefSubTag, subtag->location);
   }
 }
 
