@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<precice-configuration>
+  <data:scalar name="D" />
+  <data:scalar name="E" />
+  <mesh name="MA" dimensions="2"><use-data name="D" /></mesh>
+  <mesh name="MB" dimensions="2"><use-data name="D" /><use-data name="E" /></mesh>
+  <mesh name="MC" dimensions="2"><use-data name="E" /></mesh>
+  <participant name="A">
+    <provide-mesh name="MA" />
+    <write-data name="D" mesh="MA" />
+  </participant>
+  <participant name="B">
+    <provide-mesh name="MB" />
+    <receive-mesh name="MA" from="C" />
+    <mapping:nearest-neighbor direction="read" from="MA" to="MB" constraint="consistent" />
+    <read-data name="D" mesh="MB" />
+    <write-data name="E" mesh="MB" />
+  </participant>
+  <participant name="C">
+    <provide-mesh name="MC" />
+    <receive-mesh name="MB" from="B" />
+    <mapping:nearest-neighbor direction="read" from="MB" to="MC" constraint="consistent" />
+    <read-data name="E" mesh="MC" />
+  </participant>
+  <m2n:sockets acceptor="A" connector="B" />
+  <m2n:sockets acceptor="B" connector="C" />
+  <coupling-scheme:serial-explicit>
+    <participants first="A" second="B" />
+    <max-time value="0.2" />
+    <time-window-size value="0.1" />
+    <exchange data="D" mesh="MA" from="A" to="B" />
+  </coupling-scheme:serial-explicit>
+  <coupling-scheme:serial-explicit>
+    <participants first="B" second="C" />
+    <max-time value="0.2" />
+    <time-window-size value="0.1" />
+    <exchange data="E" mesh="MB" from="B" to="C" />
+  </coupling-scheme:serial-explicit>
+</precice-configuration>

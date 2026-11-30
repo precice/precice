@@ -110,6 +110,21 @@ void Configuration::xmlEndTagCallback(
     PRECICE_ASSERT(participantFound);
   }
 
+  // test if all received meshes are provided by the participant they are received from
+  for (const impl::PtrParticipant &receiver : _participantConfiguration->getParticipants()) {
+    for (const auto &context : receiver->receivedMeshContexts()) {
+      const auto &meshName = context.mesh->getName();
+      const auto &from     = context.receiveMeshFrom;
+      PRECICE_CHECK(_participantConfiguration->hasParticipant(from),
+                    "Participant \"{}\" receives mesh \"{}\" from the unknown participant \"{}\". {}",
+                    receiver->getName(), meshName, from, _participantConfiguration->hintFor(from));
+      PRECICE_CHECK(_participantConfiguration->getParticipant(from)->isMeshProvided(meshName),
+                    "Participant \"{}\" receives mesh \"{}\" from participant \"{}\", but \"{}\" does not provide this mesh. "
+                    "Please change the from attribute of <receive-mesh name=\"{}\" from=\"{}\" /> to the participant providing the mesh.",
+                    receiver->getName(), meshName, from, from, meshName, from);
+    }
+  }
+
   // test if all M2Ns use participants that exist
   for (const auto &m2n : _m2nConfiguration->m2ns()) {
     PRECICE_CHECK(_participantConfiguration->hasParticipant(m2n.acceptor),
