@@ -63,7 +63,7 @@ public:
    */
   void xmlTagCallback(
       const xml::ConfigurationContext &context,
-      xml::XMLTag                     &callingTag) override;
+      xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   /**
    * @brief Callback function required for use of automatic configuration.
@@ -72,7 +72,7 @@ public:
    */
   void xmlEndTagCallback(
       const xml::ConfigurationContext &context,
-      xml::XMLTag                     &callingTag) override;
+      xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   /// Returns all configured mappings.
   const std::vector<ConfiguredMapping> &mappings();

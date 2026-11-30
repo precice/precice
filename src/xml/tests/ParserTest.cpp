@@ -24,7 +24,7 @@ struct CallbackHostAttr : public XMLTag::Listener {
   bool            boolValue;
   std::string     stringValue;
 
-  void xmlTagCallback(const ConfigurationContext &context, XMLTag &callingTag) override
+  void xmlTagCallback(const ConfigurationContext &context, XMLTag &callingTag, xml::TagLocation loc) override
   {
     if (callingTag.getName() == "test-double") {
       doubleValue = callingTag.getDoubleAttributeValue("attribute");
@@ -55,7 +55,7 @@ struct CallbackHostAttr : public XMLTag::Listener {
     }
   }
 
-  void xmlEndTagCallback(const ConfigurationContext &context, XMLTag &callingTag) override
+  void xmlEndTagCallback(const ConfigurationContext &context, XMLTag &callingTag, xml::TagLocation loc) override
   {
     std::ignore = callingTag;
   }
@@ -184,12 +184,12 @@ struct ContextListener : public XMLTag::Listener {
   ConfigurationContext startContext;
   ConfigurationContext endContext;
 
-  void xmlTagCallback(const ConfigurationContext &context, XMLTag &callingTag) override
+  void xmlTagCallback(const ConfigurationContext &context, XMLTag &callingTag, xml::TagLocation loc) override
   {
     startContext = context;
   }
 
-  void xmlEndTagCallback(const ConfigurationContext &context, XMLTag &callingTag) override
+  void xmlEndTagCallback(const ConfigurationContext &context, XMLTag &callingTag, xml::TagLocation loc) override
   {
     endContext = context;
   }

@@ -124,7 +124,8 @@ ActionConfiguration::ActionConfiguration(
 
 void ActionConfiguration::xmlTagCallback(
     const xml::ConfigurationContext &context,
-    xml::XMLTag                     &callingTag)
+    xml::XMLTag                     &callingTag,
+    xml::TagLocation                 loc)
 {
   PRECICE_TRACE(callingTag.getName());
   if (callingTag.getNamespace() == TAG) {
@@ -151,7 +152,8 @@ void ActionConfiguration::xmlTagCallback(
 
 void ActionConfiguration::xmlEndTagCallback(
     const xml::ConfigurationContext &context,
-    xml::XMLTag                     &callingTag)
+    xml::XMLTag                     &callingTag,
+    xml::TagLocation                 loc)
 {
   if (callingTag.getNamespace() == TAG) {
     createAction();

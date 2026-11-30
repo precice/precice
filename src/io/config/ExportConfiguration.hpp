@@ -23,10 +23,10 @@ public:
     return _contexts;
   }
 
-  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag) override;
+  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   /// Callback from automatic configuration. Not utilitzed here.
-  void xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag) override {}
+  void xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override {}
 
   void resetExports()
   {

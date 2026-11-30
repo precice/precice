@@ -55,7 +55,7 @@ public:
      * At this callback, the attributes of the callingTag are already parsed and
      * available, while the subtags are not yet parsed.
      */
-    virtual void xmlTagCallback(ConfigurationContext const &context, XMLTag &callingTag) = 0;
+    virtual void xmlTagCallback(ConfigurationContext const &context, XMLTag &callingTag, TagLocation loc) = 0;
 
     /**
      * @brief Callback at end of XML tag and at end of subtag.
@@ -64,7 +64,7 @@ public:
      * This callback is first done for the listener, and then for the parent tag
      * listener (if existing).
      */
-    virtual void xmlEndTagCallback(ConfigurationContext const &context, XMLTag &callingTag) = 0;
+    virtual void xmlEndTagCallback(ConfigurationContext const &context, XMLTag &callingTag, TagLocation loc) = 0;
   };
 
   /// Types of occurrences of an XML tag.
@@ -245,8 +245,8 @@ std::string getName(const XMLTag::Attribute &attribute);
 
 /// No operation listener for tests.
 struct NoPListener : public XMLTag::Listener {
-  void xmlTagCallback(ConfigurationContext const &context, XMLTag &callingTag) override {}
-  void xmlEndTagCallback(ConfigurationContext const &context, XMLTag &callingTag) override {}
+  void xmlTagCallback(ConfigurationContext const &context, XMLTag &callingTag, xml::TagLocation loc) override {}
+  void xmlEndTagCallback(ConfigurationContext const &context, XMLTag &callingTag, xml::TagLocation loc) override {}
 };
 
 /**
