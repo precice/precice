@@ -17,6 +17,20 @@ Short rational why preCICE needs this change. If this is already described in an
 * [ ] I stuck to CMake version 3.22.1.
 * [ ] I squashed / am about to squash all commits that should be seen as one.
 
+## Contribution context
+
+<!--
+Give your perspective: Are you an active user of preCICE (if yes, in which context), or an independent contributor?
+
+Doubts: Explain which parts of the change you are not confident about and would require closer attention.
+
+Used agents and prompts: Explain which parts of the contribution have been generated, and how. Attach a plaintext log file with your discussion with the agent, if any.
+-->
+
+- Perspective:
+- Doubts:
+- Used agents and prompts:
+
 ## Reviewers' checklist
 
 <!-- Tag people next to each point and add points for specific questions -->
