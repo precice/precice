@@ -294,9 +294,9 @@ void ConfigParser::connectTags(const ConfigurationContext &context, std::vector<
         matches.erase(std::remove_if(matches.begin(), matches.end(), [](auto &m) { return m.distance > 2; }), matches.end());
         std::vector<std::string> stringMatches;
         std::transform(matches.begin(), matches.end(), std::back_inserter(stringMatches), [](auto &m) { return m.name; });
-        PRECICE_ERROR("The configuration contains an unknown tag <{}> on line {}. Did you mean <{}>?", expectedName, subtag->lstart, fmt::join(stringMatches, ">,<"));
+        PRECICE_ERROR("The configuration contains an unknown tag <{}> on {}. Did you mean <{}>?", expectedName, subtag->location, fmt::join(stringMatches, ">,<"));
       } else {
-        PRECICE_ERROR("The configuration contains an unknown tag <{}> on line {}. Expected tags are {}.", expectedName, subtag->lstart, fmt::join(names, ", "));
+        PRECICE_ERROR("The configuration contains an unknown tag <{}> on {}. Expected tags are {}.", expectedName, subtag->location, fmt::join(names, ", "));
       }
     }
 
@@ -305,18 +305,18 @@ void ConfigParser::connectTags(const ConfigurationContext &context, std::vector<
 
     if ((pDefSubTag->_occurrence == XMLTag::OCCUR_ONCE) || (pDefSubTag->_occurrence == XMLTag::OCCUR_NOT_OR_ONCE)) {
       PRECICE_CHECK(usedTags.count(pDefSubTag->_fullName) == 0,
-                    "Tag <{}> on line {} is not allowed to occur multiple times.", pDefSubTag->_fullName, subtag->lstart);
+                    "Tag <{}> on {} is not allowed to occur multiple times.", pDefSubTag->_fullName, subtag->location);
       usedTags.emplace(pDefSubTag->_fullName);
     }
 
     pDefSubTag->_configuredNamespaces[pDefSubTag->_namespace] = true;
-    pDefSubTag->readAttributes(subtag->m_aAttributes, subtag->lstart);
+    pDefSubTag->readAttributes(subtag->m_aAttributes, subtag->location);
     pDefSubTag->_listener.xmlTagCallback(context, *pDefSubTag);
     pDefSubTag->_configured = true;
 
     connectTags(context, pDefSubTag->_subtags, subtag->m_aSubTags);
 
-    pDefSubTag->areAllSubtagsConfigured(subtag->lstart);
+    pDefSubTag->areAllSubtagsConfigured(subtag->location);
     pDefSubTag->_listener.xmlEndTagCallback(context, *pDefSubTag);
   }
 }
@@ -332,7 +332,7 @@ void ConfigParser::OnStartElement(
   pTag->m_Prefix      = prefix;
   pTag->m_Name        = localname;
   pTag->m_aAttributes = std::move(attributes);
-  pTag->lstart        = line;
+  pTag->location      = line;
 
   if (not m_CurrentTags.empty()) {
     auto pParentTag = m_CurrentTags.back();
@@ -345,7 +345,7 @@ void ConfigParser::OnStartElement(
 
 void ConfigParser::OnEndElement(int line)
 {
-  m_CurrentTags.back()->lend = line;
+  m_CurrentTags.back()->location.last = line;
   m_CurrentTags.pop_back();
 }
 

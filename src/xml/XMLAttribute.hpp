@@ -12,6 +12,7 @@
 #include "logging/Logger.hpp"
 #include "utils/String.hpp"
 #include "utils/assertion.hpp"
+#include "xml/TagLocation.hpp"
 #include "xml/ValueParser.hpp"
 
 namespace precice::xml {
@@ -78,7 +79,7 @@ public:
     return _hasValidation;
   };
 
-  void readValue(std::string_view tagName, const std::map<std::string, std::string> &aAttributes, int line);
+  void readValue(std::string_view tagName, const std::map<std::string, std::string> &aAttributes, TagLocation loc);
 
   const std::string &getName() const
   {
@@ -158,26 +159,26 @@ XMLAttribute<ATTRIBUTE_T> &XMLAttribute<ATTRIBUTE_T>::setDefaultValue(const ATTR
 }
 
 template <typename ATTRIBUTE_T>
-void XMLAttribute<ATTRIBUTE_T>::readValue(std::string_view tagName, const std::map<std::string, std::string> &aAttributes, int line)
+void XMLAttribute<ATTRIBUTE_T>::readValue(std::string_view tagName, const std::map<std::string, std::string> &aAttributes, TagLocation loc)
 {
   PRECICE_TRACE(_name);
   PRECICE_ASSERT(!_read, "Attribute \"" + _name + "\" has already been read.");
 
   const auto position = aAttributes.find(getName());
   if (position == aAttributes.end()) {
-    PRECICE_CHECK(_hasDefaultValue, "The tag <{}> on line {} of the configuration is missing required attribute \"{}\".", tagName, line, _name);
+    PRECICE_CHECK(_hasDefaultValue, "The tag <{}> on {} of the configuration is missing required attribute \"{}\".", tagName, loc, _name);
     set(_value, _defaultValue);
   } else {
     try {
       readValueSpecific(position->second, _value);
     } catch (const std::exception &e) {
-      PRECICE_ERROR("On line {}: ", line, e.what());
+      PRECICE_ERROR("On {}: ", loc, e.what());
     }
     if (_hasValidation) {
       if (std::find(_options.begin(), _options.end(), _value) == _options.end()) {
         std::ostringstream stream;
         stream << "Invalid value \"" << _value << "\" of attribute \""
-               << getName() << "\" on line: " << line << ' ';
+               << getName() << "\" on line: " << loc.first << ' ';
         // print first
         auto first = _options.begin();
         stream << "value must be \"" << *first << '"';
@@ -191,7 +192,7 @@ void XMLAttribute<ATTRIBUTE_T>::readValue(std::string_view tagName, const std::m
       }
     }
   }
-  PRECICE_DEBUG("Read valid attribute \"{}\" on line {} value = {}", getName(), line, _value);
+  PRECICE_DEBUG("Read valid attribute \"{}\" on {} value = {}", getName(), loc, _value);
 }
 
 template <typename ATTRIBUTE_T>

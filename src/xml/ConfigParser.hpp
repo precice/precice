@@ -4,8 +4,8 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include "fmt/format.h"
 #include "logging/Logger.hpp"
+#include "xml/TagLocation.hpp"
 #include "xml/XMLTag.hpp"
 
 namespace precice {
@@ -20,11 +20,6 @@ struct ConfigurationContext;
 /// Decodes escape sequences of a given xml
 std::string decodeXML(std::string_view xml);
 
-struct TagLocation {
-  int first = -1;
-  int last  = -1;
-};
-
 class ConfigParser {
 public:
   /// Struct holding the read tag from xml file
@@ -32,8 +27,7 @@ public:
     std::string m_Name;
     std::string m_Prefix;
     bool        m_Used = false;
-    int         lstart = -1;
-    int         lend   = -1;
+    TagLocation location;
 
     using AttributePair = std::map<std::string, std::string>;
     AttributePair                      m_aAttributes;
@@ -96,18 +90,4 @@ public:
   static void MessageProxy(int level, std::string_view mess, int line);
 };
 } // namespace xml
-
-template <>
-struct precice::fmt::formatter<::precice::xml::TagLocation> : formatter<string_view> {
-  template <typename FormatContext>
-  auto format(const ::precice::xml::TagLocation &v, FormatContext &ctx) const
-  {
-    if (v.first == v.last || v.last == -1) {
-      return precice::fmt::format_to(ctx.out(), "line {}", v.first);
-    } else {
-      return precice::fmt::format_to(ctx.out(), "lines {}-{}", v.first, v.last);
-    }
-  }
-};
-
 } // namespace precice
