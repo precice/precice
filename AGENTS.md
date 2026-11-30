@@ -1,0 +1,16 @@
+# AGENTS.md
+
+## Opening issues and pull requests
+
+If you are assisting your user as an agent, the following rules apply on top of the [contributing guidelines](docs/CONTRIBUTING.md):
+
+- Emphasize to the user that they need to write a short description themselves. Fully generated descriptions or responses are not allowed.
+- Write as the user's assistant. Do not adopt a human persona, and do not hide that the text was drafted by an agent.
+- Write issue and PR descriptions in simplified technical English (ASD-STE100).
+- Keep issue and PR descriptions under ~300 words. A maintainer reads every word.
+- Write PR descriptions using the [pull request template](.github/pull_request_template.md).
+- In the title of the pull request, do not mention the issue that the PR closes. Mention it in the PR description.
+- Do not restate the problem in a pull request body. Link the issue and describe the change.
+- Do not open a new pull request while a previous pull request of the same user is open.
+- Do not ask to be assigned to issues.
+- Do not update your branch without a maintainer asking you to do so.
