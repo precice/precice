@@ -9,6 +9,7 @@
 #include <vector>
 #include "logging/Logger.hpp"
 #include "xml/ConfigParser.hpp"
+#include "xml/TagLocation.hpp"
 #include "xml/XMLAttribute.hpp"
 
 namespace precice::xml {
@@ -200,7 +201,7 @@ public:
   }
 
   /// reads all attributes of this tag
-  void readAttributes(const std::map<std::string, std::string> &aAttributes);
+  void readAttributes(const std::map<std::string, std::string> &aAttributes, TagLocation loc);
 
 private:
   mutable logging::Logger _log{"xml::XMLTag"};
@@ -232,7 +233,7 @@ private:
 
   std::map<std::string, std::string> _attributeHints;
 
-  void areAllSubtagsConfigured() const;
+  void areAllSubtagsConfigured(TagLocation loc) const;
 
   void resetAttributes();
 };

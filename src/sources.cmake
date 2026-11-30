@@ -347,6 +347,7 @@ target_sources(preciceCore
     src/xml/ConfigParser.hpp
     src/xml/Printer.cpp
     src/xml/Printer.hpp
+    src/xml/TagLocation.hpp
     src/xml/ValueParser.cpp
     src/xml/ValueParser.hpp
     src/xml/XMLAttribute.hpp
