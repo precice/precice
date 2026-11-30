@@ -411,7 +411,8 @@ void MappingConfiguration::setExperimental(
 
 void MappingConfiguration::xmlTagCallback(
     const xml::ConfigurationContext &context,
-    xml::XMLTag                     &tag)
+    xml::XMLTag                     &tag,
+    xml::TagLocation                 loc)
 {
   PRECICE_TRACE(tag.getName());
   if (tag.getNamespace() == TAG) {
@@ -816,7 +817,7 @@ void MappingConfiguration::checkDuplicates(const ConfiguredMapping &mapping)
   }
 }
 
-void MappingConfiguration::xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &tag)
+void MappingConfiguration::xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &tag, xml::TagLocation loc)
 {
   if (tag.getNamespace() == TAG) {
     if (requiresBasisFunction(tag.getName())) {

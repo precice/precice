@@ -71,10 +71,10 @@ public:
   const std::string &getDataToExchange(int index) const;
 
   /// Callback method required when using xml::XMLTag.
-  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag) override;
+  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   /// Callback method required when using xml::XMLTag.
-  void xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag) override;
+  void xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   /// Adds a manually configured coupling scheme for a participant.
   void addCouplingScheme(const PtrCouplingScheme &cplScheme, const std::string &participantName);

@@ -41,11 +41,11 @@ public:
 
   static mesh::PtrMesh getJustInTimeMappingMesh(int dimension);
 
-  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag) override;
+  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   void xmlEndTagCallback(
       const xml::ConfigurationContext &context,
-      xml::XMLTag                     &callingTag) override;
+      xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   const PtrDataConfiguration &getDataConfiguration() const;
 

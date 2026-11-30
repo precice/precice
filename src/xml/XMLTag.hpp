@@ -245,8 +245,8 @@ std::string getName(const XMLTag::Attribute &attribute);
 
 /// No operation listener for tests.
 struct NoPListener : public XMLTag::Listener {
-  void xmlTagCallback(ConfigurationContext const &context, XMLTag &callingTag) override {}
-  void xmlEndTagCallback(ConfigurationContext const &context, XMLTag &callingTag) override {}
+  void xmlTagCallback(ConfigurationContext const &context, XMLTag &callingTag, xml::TagLocation loc) override {}
+  void xmlEndTagCallback(ConfigurationContext const &context, XMLTag &callingTag, xml::TagLocation loc) override {}
 };
 
 /**
