@@ -42,7 +42,10 @@ def to_cpp(symbol: str) -> str:
 
     res = parts[1]
     for p in parts[2:]:
-        res += p.capitalize()
+        # Only uppercase the first character and keep the rest verbatim.
+        # str.capitalize() would lowercase the remainder of the part, which
+        # breaks already camel-cased segments such as "withCommunicator".
+        res += p[:1].upper() + p[1:]
     return res
 
 
