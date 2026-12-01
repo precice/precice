@@ -1,18 +1,24 @@
 #pragma once
 
+#include <string>
 #include "fmt/format.h"
 
 namespace precice::xml {
 
+class ConfigParser;
+
 struct TagLocation {
-  int first = -1;
-  int last  = -1;
+  int           first  = -1;
+  int           last   = -1;
+  ConfigParser *parser = nullptr;
 
   void operator=(int line)
   {
     first = line;
     last  = line;
   }
+
+  std::string formatContext() const;
 };
 } // namespace precice::xml
 

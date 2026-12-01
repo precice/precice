@@ -66,6 +66,8 @@ public:
   /// returns the hash of the processed XML file
   std::string hash() const;
 
+  std::string formatContextFor(int first, int last) const;
+
   /**
    * @brief Connects the actual tags of an xml layer with the predefined tags
    * @param DefTags predefined tags

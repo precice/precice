@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <boost/algorithm/string/split.hpp>
 #include <cstddef>
 #include <exception>
 #include <filesystem>
@@ -11,6 +12,7 @@
 #include <unordered_set>
 #include <utility>
 
+#include "fmt/color.h"
 #include "fmt/format.h"
 #include "logging/LogMacros.hpp"
 #include "logging/Logger.hpp"
@@ -222,8 +224,7 @@ int ConfigParser::readXmlFile(std::string const &filePath)
   SAXHandler.fatalError     = OnFatalErrorFunc;
 
   _content = readFileContent(filePath);
-
-  _hash = utils::preciceHash(_content);
+  _hash    = utils::preciceHash(_content);
 
   // Create userdata for parser first without the parser context
   UserData userdata;
@@ -294,7 +295,7 @@ void ConfigParser::connectTags(const ConfigurationContext &context, std::vector<
         matches.erase(std::remove_if(matches.begin(), matches.end(), [](auto &m) { return m.distance > 2; }), matches.end());
         std::vector<std::string> stringMatches;
         std::transform(matches.begin(), matches.end(), std::back_inserter(stringMatches), [](auto &m) { return m.name; });
-        PRECICE_ERROR("The configuration contains an unknown tag <{}> on {}. Did you mean <{}>?", expectedName, subtag->location, fmt::join(stringMatches, ">,<"));
+        PRECICE_ERROR("The configuration contains an unknown tag <{}> on {}. Did you mean <{}>?\n{}", expectedName, subtag->location, fmt::join(stringMatches, ">,<"), subtag->location.formatContext());
       } else {
         PRECICE_ERROR("The configuration contains an unknown tag <{}> on {}. Expected tags are {}.", expectedName, subtag->location, fmt::join(names, ", "));
       }
@@ -329,10 +330,11 @@ void ConfigParser::OnStartElement(
 {
   auto pTag = std::make_shared<CTag>();
 
-  pTag->m_Prefix      = prefix;
-  pTag->m_Name        = localname;
-  pTag->m_aAttributes = std::move(attributes);
-  pTag->location      = line;
+  pTag->m_Prefix        = prefix;
+  pTag->m_Name          = localname;
+  pTag->m_aAttributes   = std::move(attributes);
+  pTag->location        = line;
+  pTag->location.parser = this;
 
   if (not m_CurrentTags.empty()) {
     auto pParentTag = m_CurrentTags.back();
@@ -341,6 +343,53 @@ void ConfigParser::OnStartElement(
 
   m_AllTags.push_back(pTag);
   m_CurrentTags.push_back(pTag);
+}
+
+std::string ConfigParser::formatContextFor(int first, int last) const
+{
+  if (last == -1) {
+    last = first;
+  }
+  constexpr int context{2};
+
+  std::vector<std::string> lines;
+  boost::split(lines, _content, [](char c) { return c == '\n'; });
+
+  // remove an extra blank line if the content ends in a newline
+  if (_content.back() == '\n') {
+    lines.pop_back();
+  }
+
+  auto cfirst = std::max(1, first - context);
+  auto clast  = std::min(static_cast<int>(lines.size()), last + context);
+
+  std::string message;
+  auto        out = std::back_inserter(message);
+
+  // Header
+  if (first == last) {
+    precice::fmt::format_to(out, "Occurred on line {}:\n", first);
+  } else {
+    precice::fmt::format_to(out, "Occurred on lines {} to {}:\n", first, last);
+  }
+
+  // Code preview
+  for (int i = cfirst; i < first; ++i) {
+    precice::fmt::format_to(out, "{:4} |  {}\n", i, lines.at(i - 1));
+  }
+  for (int i = first; i <= last; ++i) {
+    precice::fmt::format_to(out, "{:4} >> {}\n", i, fmt::styled(lines.at(i - 1), fmt::fg(fmt::terminal_color::magenta)));
+  }
+  for (int i = last + 1; i <= clast; ++i) {
+    precice::fmt::format_to(out, "{:4} |  {}\n", i, lines.at(i - 1));
+  }
+  message.pop_back(); // remove last newline
+  return message;
+}
+
+std::string TagLocation::formatContext() const
+{
+  return parser->formatContextFor(first, last);
 }
 
 void ConfigParser::OnEndElement(int line)

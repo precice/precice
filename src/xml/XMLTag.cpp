@@ -204,7 +204,7 @@ void XMLTag::readAttributes(const std::map<std::string, std::string> &aAttribute
       matches.erase(std::remove_if(matches.begin(), matches.end(), [](auto &m) { return m.distance > 2; }), matches.end());
       std::vector<std::string> stringMatches;
       std::transform(matches.begin(), matches.end(), std::back_inserter(stringMatches), [](auto &m) { return m.name; });
-      PRECICE_ERROR("The tag <{}> on {} of the configuration contains an unknown attribute \"{}\". Did you mean \"{}\"?", _fullName, loc, name, fmt::join(stringMatches, ", "));
+      PRECICE_ERROR("The tag <{}> on {} of the configuration contains an unknown attribute \"{}\". Did you mean \"{}\"?\n{}", _fullName, loc, name, fmt::join(stringMatches, ", "), loc.formatContext());
     }
     PRECICE_ERROR("The tag <{}> on {} of the configuration contains an unknown attribute \"{}\". Expected attributes are {}.", _fullName, loc, name, fmt::join(expected, ", "));
   }
@@ -244,9 +244,9 @@ void XMLTag::areAllSubtagsConfigured(TagLocation loc) const
     if ((not configured) && (occurOnce || occurOnceOrMore)) {
 
       if (tag->getNamespace().empty()) {
-        PRECICE_ERROR("Tag <{}> on {} expected one subtag <{}> but it was not found.", getName(), loc, tag->getName());
+        PRECICE_ERROR("Tag <{}> on {} expected one subtag <{}> but it was not found.\n{}", getName(), loc, tag->getName(), loc.formatContext());
       } else {
-        PRECICE_ERROR("Tag <{}> on {} expected one subtag <{}:... > but it was not found.", getName(), loc, tag->getNamespace());
+        PRECICE_ERROR("Tag <{}> on {} expected one subtag <{}:... > but it was not found.\n{}", getName(), loc, tag->getNamespace(), loc.formatContext());
       }
     }
   }
