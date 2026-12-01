@@ -217,15 +217,20 @@ void ProvidedPartition::prepare()
     }());
     _mesh->setVertexOffsets({numberOfVertices});
     _mesh->setGlobalNumberOfVertices(numberOfVertices);
-    PRECICE_ASSERT(!_mesh->getVertexDistribution().empty());
   }
+
+  PRECICE_CHECK(_mesh->getGlobalNumberOfVertices() > 0,
+                "The provided mesh \"{}\" is empty. Please set the mesh using setMeshVertex()/setMeshVertices() prior to calling initialize().",
+                _mesh->getName());
 
   PRECICE_DEBUG("Set owner information");
   for (mesh::Vertex &v : _mesh->vertices()) {
     v.setOwner(true);
   }
 
-  PRECICE_ASSERT(_mesh->getGlobalNumberOfVertices() > 0);
+  if (!utils::IntraComm::isParallel()) {
+    PRECICE_ASSERT(!_mesh->getVertexDistribution().empty());
+  }
   PRECICE_ASSERT(!_mesh->getVertexOffsets().empty());
 }
 
