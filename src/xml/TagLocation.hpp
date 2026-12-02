@@ -23,14 +23,10 @@ struct TagLocation {
 } // namespace precice::xml
 
 template <>
-struct precice::fmt::formatter<::precice::xml::TagLocation> : formatter<string_view> {
+struct precice::fmt::formatter<::precice::xml::TagLocation> : formatter<std::string> {
   template <typename FormatContext>
   auto format(const ::precice::xml::TagLocation &v, FormatContext &ctx) const
   {
-    if (v.first == v.last || v.last == -1) {
-      return precice::fmt::format_to(ctx.out(), "line {}", v.first);
-    } else {
-      return precice::fmt::format_to(ctx.out(), "lines {}-{}", v.first, v.last);
-    }
+    return fmt::formatter<std::string>::format(v.formatContext(), ctx);
   }
 };
