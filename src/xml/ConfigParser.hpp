@@ -92,7 +92,7 @@ public:
   void OnTextSection(const std::string &ch);
 
   /// Proxy for error and warning messages from libxml2
-  static void MessageProxy(int level, std::string_view mess, int line);
+  void proxyMessage(int level, std::string_view mess, int line);
 };
 } // namespace xml
 } // namespace precice

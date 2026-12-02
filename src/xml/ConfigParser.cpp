@@ -7,7 +7,6 @@
 #include <iterator>
 #include <libxml/SAX2.h>
 #include <memory>
-#include <sstream>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -113,7 +112,7 @@ void OnStructuredErrorFunc(void *userData, const xmlError *error)
   }
 
   auto pud = static_cast<UserData *>(userData);
-  ConfigParser::MessageProxy(error->level, message, pud->getLine());
+  pud->parser->proxyMessage(error->level, message, pud->getLine());
 }
 
 // Required for versions before 2.12.0 of libxml
@@ -125,13 +124,13 @@ void OnStructuredErrorFunc(void *userData, xmlError *error)
 void OnErrorFunc(void *userData, const char *error, ...)
 {
   auto pud = static_cast<UserData *>(userData);
-  ConfigParser::MessageProxy(XML_ERR_ERROR, error, pud->getLine());
+  pud->parser->proxyMessage(XML_ERR_ERROR, error, pud->getLine());
 }
 
 void OnFatalErrorFunc(void *userData, const char *error, ...)
 {
   auto pud = static_cast<UserData *>(userData);
-  ConfigParser::MessageProxy(XML_ERR_FATAL, error, pud->getLine());
+  pud->parser->proxyMessage(XML_ERR_FATAL, error, pud->getLine());
 }
 
 // ------------------------- ConfigParser implementation  -------------------------
@@ -163,9 +162,12 @@ ConfigParser::ConfigParser(std::string_view filePath)
   readXmlFile(std::string(filePath));
 }
 
-void ConfigParser::MessageProxy(int level, std::string_view mess, int line)
+void ConfigParser::proxyMessage(int level, std::string_view mess, int line)
 {
-  auto message = precice::fmt::format("In line {}: {}", line, mess);
+  if (!mess.empty() && mess.back() == '\n') {
+    mess.remove_suffix(1);
+  }
+  auto message = precice::fmt::format("{}\n{}", mess, this->formatContextFor(line, line));
   switch (level) {
   case (XML_ERR_FATAL):
   case (XML_ERR_ERROR):
@@ -296,9 +298,9 @@ void ConfigParser::connectTags(const ConfigurationContext &context, std::vector<
         matches.erase(std::remove_if(matches.begin(), matches.end(), [](auto &m) { return m.distance > 2; }), matches.end());
         std::vector<std::string> stringMatches;
         std::transform(matches.begin(), matches.end(), std::back_inserter(stringMatches), [](auto &m) { return m.name; });
-        PRECICE_ERROR("The configuration contains an unknown tag <{}> on {}. Did you mean <{}>?\n{}", expectedName, subtag->location, fmt::join(stringMatches, ">,<"), subtag->location.formatContext());
+        PRECICE_ERROR("The configuration contains an unknown tag <{}>. Did you mean <{}>?\n{}", expectedName, fmt::join(stringMatches, ">,<"), subtag->location);
       } else {
-        PRECICE_ERROR("The configuration contains an unknown tag <{}> on {}. Expected tags are {}.", expectedName, subtag->location, fmt::join(names, ", "));
+        PRECICE_ERROR("The configuration contains an unknown tag <{}>. Expected tags are {}.\n{}", expectedName, fmt::join(names, ", "), subtag->location);
       }
     }
 
@@ -307,7 +309,7 @@ void ConfigParser::connectTags(const ConfigurationContext &context, std::vector<
 
     if ((pDefSubTag->_occurrence == XMLTag::OCCUR_ONCE) || (pDefSubTag->_occurrence == XMLTag::OCCUR_NOT_OR_ONCE)) {
       PRECICE_CHECK(usedTags.count(pDefSubTag->_fullName) == 0,
-                    "Tag <{}> on {} is not allowed to occur multiple times.", pDefSubTag->_fullName, subtag->location);
+                    "Tag <{}> is not allowed to occur multiple times in tag <{}>.\n{}", pDefSubTag->_fullName, subtag->m_Name, subtag->location);
       usedTags.emplace(pDefSubTag->_fullName);
     }
 
