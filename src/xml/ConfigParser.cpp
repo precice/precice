@@ -223,8 +223,9 @@ int ConfigParser::readXmlFile(std::string const &filePath)
   SAXHandler.error          = OnErrorFunc;
   SAXHandler.fatalError     = OnFatalErrorFunc;
 
-  _content = readFileContent(filePath);
-  _hash    = utils::preciceHash(_content);
+  _filepath = filePath;
+  _content  = readFileContent(filePath);
+  _hash     = utils::preciceHash(_content);
 
   // Create userdata for parser first without the parser context
   UserData userdata;
@@ -367,10 +368,11 @@ std::string ConfigParser::formatContextFor(int first, int last) const
   auto        out = std::back_inserter(message);
 
   // Header
+
   if (first == last) {
-    precice::fmt::format_to(out, "Occurred on line {}:\n", first);
+    precice::fmt::format_to(out, "In {} on line {}:\n", _filepath, first);
   } else {
-    precice::fmt::format_to(out, "Occurred on lines {} to {}:\n", first, last);
+    precice::fmt::format_to(out, "In {} on lines {} to {}:\n", _filepath, first, last);
   }
 
   // Code preview

@@ -39,6 +39,9 @@ public:
 private:
   static precice::logging::Logger _log;
 
+  /// the filepath of the configuration file
+  std::string _filepath;
+
   /// the content of the configuration file
   std::string _content;
 
