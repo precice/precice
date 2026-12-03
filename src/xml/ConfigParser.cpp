@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iterator>
 #include <libxml/SAX2.h>
+#include <libxml/xmlversion.h>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -101,7 +102,12 @@ void OnStartElementNs(
 
   int           last;
   unsigned long bytePos;
+#if LIBXML_VERSION >= 21500
   xmlCtxtGetInputPosition(pud->ctxt, 0, nullptr, &last, nullptr, &bytePos);
+#else
+  last    = pud->getLine();
+  bytePos = pud->ctxt->input->consumed;
+#endif
   int first = pud->parser->findTagStart(bytePos, last);
   pud->parser->OnStartElement(reinterpret_cast<const char *>(localname), sPrefix, attributesMap, first, last);
 }
