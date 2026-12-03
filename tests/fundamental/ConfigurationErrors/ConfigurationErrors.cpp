@@ -24,6 +24,8 @@ BOOST_AUTO_TEST_CASE(MissingRequiredElement)
   BOOST_CHECK_THROW(p.initialize(), ::precice::Error);
 }
 
+PRECICE_TEST_SETUP("SolverOne"_on(1_rank), "SolverTwo"_on(1_rank))
+
 BOOST_AUTO_TEST_CASE(InvalidXmlStructure)
 {
   PRECICE_TEST();
@@ -37,6 +39,8 @@ BOOST_AUTO_TEST_CASE(InvalidXmlStructure)
   // Should throw an error when XML structure is invalid
   BOOST_CHECK_THROW(p.initialize(), ::precice::Error);
 }
+
+PRECICE_TEST_SETUP("SolverOne"_on(1_rank), "SolverTwo"_on(1_rank))
 
 BOOST_AUTO_TEST_CASE(RecoveryAfterError)
 {

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<precice-configuration>
+  <data:scalar name="DataOne" />
+
+  <mesh name="MeshOne" dimensions="3">
+    <use-data name="DataOne" />
+  </mesh>
+
+  <mesh name="MeshTwo" dimensions="3">
+    <use-data name="DataOne" />
+  </mesh>
+
+  <participant name="SolverOne">
+    <provide-mesh name="MeshOne" />
+    <receive-mesh name="MeshTwo" from="SolverTwo" />
+    <write-data name="DataOne" mesh="MeshOne" />
+    <mapping:linear-cell-interpolation
+      direction="write"
+      from="MeshOne"
+      to="MeshTwo"
+      constraint="consistent" />
+  </participant>
+
+  <participant name="SolverTwo">
+    <provide-mesh name="MeshTwo" />
+    <read-data name="DataOne" mesh="MeshTwo" />
+  </participant>
+
+  <m2n:sockets acceptor="SolverOne" connector="SolverTwo" />
+  
+</precice-configuration>
