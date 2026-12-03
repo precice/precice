@@ -245,7 +245,7 @@ BOOST_AUTO_TEST_CASE(MissingRequiredAttributeIncludesTagName)
   BOOST_CHECK_EXCEPTION(
       configure(rootTag, ConfigurationContext{}, filename),
       ::precice::Error,
-      ::precice::testing::errorContains("The tag <test-missing-attr> on line 3 of the configuration is missing required attribute \"required-attr\"."));
+      ::precice::testing::errorContains("The tag <test-missing-attr> is missing required attribute \"required-attr\"."));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
