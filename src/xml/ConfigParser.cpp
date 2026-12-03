@@ -375,7 +375,14 @@ std::string ConfigParser::formatContextFor(int first, int last) const
   if (last == -1) {
     last = first;
   }
-  constexpr int context{2};
+
+  // Try to resolve absolute path
+  std::string path;
+  try {
+    path = std::filesystem::absolute(std::filesystem::path(_filepath)).string();
+  } catch (const std::filesystem::filesystem_error &) {
+    path = _filepath;
+  }
 
   std::vector<std::string> lines;
   boost::split(lines, _content, [](char c) { return c == '\n'; });
@@ -385,18 +392,19 @@ std::string ConfigParser::formatContextFor(int first, int last) const
     lines.pop_back();
   }
 
-  auto cfirst = std::max(1, first - context);
-  auto clast  = std::min(static_cast<int>(lines.size()), last + context);
+  // determine context
+  constexpr int context{2};
+  auto          cfirst = std::max(1, first - context);
+  auto          clast  = std::min(static_cast<int>(lines.size()), last + context);
 
   std::string message;
   auto        out = std::back_inserter(message);
 
   // Header
-
   if (first == last) {
-    precice::fmt::format_to(out, "In {} on line {}:\n", _filepath, first);
+    precice::fmt::format_to(out, "In {} on line {}:\n", path, first);
   } else {
-    precice::fmt::format_to(out, "In {} on lines {} to {}:\n", _filepath, first, last);
+    precice::fmt::format_to(out, "In {} on lines {} to {}:\n", path, first, last);
   }
 
   // Code preview
