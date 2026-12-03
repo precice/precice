@@ -166,33 +166,22 @@ void XMLAttribute<ATTRIBUTE_T>::readValue(std::string_view tagName, const std::m
 
   const auto position = aAttributes.find(getName());
   if (position == aAttributes.end()) {
-    PRECICE_CHECK(_hasDefaultValue, "The tag <{}> on {} of the configuration is missing required attribute \"{}\".", tagName, loc, _name);
+    PRECICE_CHECK(_hasDefaultValue, "The tag <{}> is missing required attribute \"{}\".\n{}", tagName, _name, loc);
     set(_value, _defaultValue);
   } else {
     try {
       readValueSpecific(position->second, _value);
     } catch (const std::exception &e) {
-      PRECICE_ERROR("On {}: ", loc, e.what());
+      PRECICE_ERROR("{}\n{}", e.what(), loc);
     }
     if (_hasValidation) {
       if (std::find(_options.begin(), _options.end(), _value) == _options.end()) {
-        std::ostringstream stream;
-        stream << "Invalid value \"" << _value << "\" of attribute \""
-               << getName() << "\" on line: " << loc.first << ' ';
-        // print first
-        auto first = _options.begin();
-        stream << "value must be \"" << *first << '"';
-        ++first;
-        // print the remaining with separator
-        for (; first != _options.end(); ++first) {
-          stream << " or value must be \"" << *first << '"';
-        }
-
-        PRECICE_ERROR(stream.str());
+        PRECICE_ERROR("Invalid value \"{}\" of attribute \"{}\". Value must be one of: \"{}\".\n{}",
+                      _value, getName(), fmt::join(_options, "\", \""), loc);
       }
     }
   }
-  PRECICE_DEBUG("Read valid attribute \"{}\" on {} value = {}", getName(), loc, _value);
+  PRECICE_DEBUG("Read valid attribute \"{}\" on line {} value = {}", getName(), loc.first, _value);
 }
 
 template <typename ATTRIBUTE_T>

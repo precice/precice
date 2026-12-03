@@ -195,7 +195,7 @@ void XMLTag::readAttributes(const std::map<std::string, std::string> &aAttribute
     // check existing hints
     if (auto pos = _attributeHints.find(name);
         pos != _attributeHints.end()) {
-      PRECICE_ERROR("The tag <{}> on {} of the configuration contains the attribute \"{}\". {}", _fullName, loc, name, pos->second);
+      PRECICE_ERROR("The tag <{}> contains the attribute \"{}\". {}\n{}", _fullName, name, pos->second, loc);
     }
 
     auto expected = getAttributeNames();
@@ -204,9 +204,9 @@ void XMLTag::readAttributes(const std::map<std::string, std::string> &aAttribute
       matches.erase(std::remove_if(matches.begin(), matches.end(), [](auto &m) { return m.distance > 2; }), matches.end());
       std::vector<std::string> stringMatches;
       std::transform(matches.begin(), matches.end(), std::back_inserter(stringMatches), [](auto &m) { return m.name; });
-      PRECICE_ERROR("The tag <{}> on {} of the configuration contains an unknown attribute \"{}\". Did you mean \"{}\"?", _fullName, loc, name, fmt::join(stringMatches, ", "));
+      PRECICE_ERROR("The tag <{}> contains an unknown attribute \"{}\". Did you mean \"{}\"?\n{}", _fullName, name, fmt::join(stringMatches, ", "), loc);
     }
-    PRECICE_ERROR("The tag <{}> on {} of the configuration contains an unknown attribute \"{}\". Expected attributes are {}.", _fullName, loc, name, fmt::join(expected, ", "));
+    PRECICE_ERROR("The tag <{}> contains an unknown attribute \"{}\". Expected attributes are {}.\n{}", _fullName, name, fmt::join(expected, ", "), loc);
   }
 
   // Read all attributes
@@ -242,11 +242,10 @@ void XMLTag::areAllSubtagsConfigured(TagLocation loc) const
     }
 
     if ((not configured) && (occurOnce || occurOnceOrMore)) {
-
       if (tag->getNamespace().empty()) {
-        PRECICE_ERROR("Tag <{}> on {} expected one subtag <{}> but it was not found.", getName(), loc, tag->getName());
+        PRECICE_ERROR("Tag <{}> expected one subtag <{}> but it was not found.\n{}", getName(), tag->getName(), loc);
       } else {
-        PRECICE_ERROR("Tag <{}> on {} expected one subtag <{}:... > but it was not found.", getName(), loc, tag->getNamespace());
+        PRECICE_ERROR("Tag <{}> expected one subtag <{}:... > but it was not found.\n{}", getName(), tag->getNamespace(), loc);
       }
     }
   }
