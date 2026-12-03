@@ -53,6 +53,18 @@ struct UserData {
   {
     return xmlSAX2GetLineNumber(ctxt);
   }
+
+  size_t getBytePos()
+  {
+    unsigned long bytePos;
+#if LIBXML_VERSION >= 21500
+    xmlCtxtGetInputPosition(ctxt, 0, nullptr, nullptr, nullptr, &bytePos);
+#else
+    // see implementation of xmlByteConsumed which is marked deprecated
+    bytePos = std::distance(ctxt->input->base, ctxt->input->cur);
+#endif
+    return static_cast<size_t>(bytePos);
+  }
 };
 
 int ConfigParser::findTagStart(size_t bytePos, int line)
@@ -100,15 +112,8 @@ void OnStartElementNs(
 
   auto pud = static_cast<UserData *>(ctx);
 
-  int           last;
-  unsigned long bytePos;
-#if LIBXML_VERSION >= 21500
-  xmlCtxtGetInputPosition(pud->ctxt, 0, nullptr, &last, nullptr, &bytePos);
-#else
-  last    = pud->getLine();
-  bytePos = pud->ctxt->input->consumed;
-#endif
-  int first = pud->parser->findTagStart(bytePos, last);
+  int last  = pud->getLine();
+  int first = pud->parser->findTagStart(pud->getBytePos(), last);
   pud->parser->OnStartElement(reinterpret_cast<const char *>(localname), sPrefix, attributesMap, first, last);
 }
 
