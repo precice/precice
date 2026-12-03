@@ -69,7 +69,11 @@ public:
   /// returns the hash of the processed XML file
   std::string hash() const;
 
+  /// returns the error context marking lines first-last as error location
   std::string formatContextFor(int first, int last) const;
+
+  /// find the starting line of the tag given the byte position of the end.
+  int findTagStart(size_t bytePos, int first);
 
   /**
    * @brief Connects the actual tags of an xml layer with the predefined tags
@@ -83,7 +87,8 @@ public:
       std::string_view    localname,
       std::string_view    prefix,
       CTag::AttributePair attributes,
-      int                 line);
+      int                 first,
+      int                 last);
 
   /// Callback for End-Tag
   void OnEndElement(int line);

@@ -54,6 +54,21 @@ struct UserData {
   }
 };
 
+int ConfigParser::findTagStart(size_t bytePos, int line)
+{
+  // Note: the parser will complain about < in attribute values.
+  while (bytePos > 0) {
+    if (_content[bytePos] == '<') {
+      return line;
+    }
+    if (_content[bytePos] == '\n') {
+      --line;
+    }
+    --bytePos;
+  }
+  return line;
+}
+
 // ------------------------- Callback functions for libxml2  -------------------------
 
 void OnStartElementNs(
@@ -83,7 +98,12 @@ void OnStartElementNs(
   std::string_view sPrefix(prefix == nullptr ? "" : reinterpret_cast<const char *>(prefix));
 
   auto pud = static_cast<UserData *>(ctx);
-  pud->parser->OnStartElement(reinterpret_cast<const char *>(localname), sPrefix, attributesMap, pud->getLine());
+
+  int           last;
+  unsigned long bytePos;
+  xmlCtxtGetInputPosition(pud->ctxt, 0, nullptr, &last, nullptr, &bytePos);
+  int first = pud->parser->findTagStart(bytePos, last);
+  pud->parser->OnStartElement(reinterpret_cast<const char *>(localname), sPrefix, attributesMap, first, last);
 }
 
 void OnEndElementNs(
@@ -329,14 +349,16 @@ void ConfigParser::OnStartElement(
     std::string_view    localname,
     std::string_view    prefix,
     CTag::AttributePair attributes,
-    int                 line)
+    int                 first,
+    int                 last)
 {
   auto pTag = std::make_shared<CTag>();
 
   pTag->m_Prefix        = prefix;
   pTag->m_Name          = localname;
   pTag->m_aAttributes   = std::move(attributes);
-  pTag->location        = line;
+  pTag->location.first  = first;
+  pTag->location.last   = last;
   pTag->location.parser = this;
 
   if (not m_CurrentTags.empty()) {

@@ -12,12 +12,6 @@ struct TagLocation {
   int           last   = -1;
   ConfigParser *parser = nullptr;
 
-  void operator=(int line)
-  {
-    first = line;
-    last  = line;
-  }
-
   std::string formatContext() const;
 };
 } // namespace precice::xml
