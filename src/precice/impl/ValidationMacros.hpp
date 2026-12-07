@@ -7,6 +7,17 @@
  */
 
 //
+// ERROR STATE VALIDATION
+//
+
+/// Checks that the Participant is not in an erroneous state.
+#define PRECICE_CHECK_ERROR_STATE()                                                        \
+  PRECICE_CHECK(!_hasError,                                                                \
+                "This function cannot be called after a previous unrecoverable error. "    \
+                "Participant \"{}\" is in an erroneous state and cannot be used further.", \
+                _accessorName)
+
+//
 // MESH VALIDATION
 //
 
