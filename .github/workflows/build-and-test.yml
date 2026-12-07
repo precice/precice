@@ -214,7 +214,6 @@ jobs:
           name: ${{ format('lin {0} {1} {2} {3} build', matrix.IMAGE, matrix.CXX, matrix.CONFIG, matrix.TYPE) }}
           path: |
             build/CMakeCache.txt
-            build/CMakeFiles/*.log
             build/TestOutput/
             build/Testing/
             build/compile_commands.json
