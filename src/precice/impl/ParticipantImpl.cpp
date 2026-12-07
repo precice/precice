@@ -165,7 +165,7 @@ ParticipantImpl::~ParticipantImpl()
 {
   if (_state != State::Finalized) {
     if (_hasError) {
-      PRECICE_INFO("Implicitly finalizing in destructor after an erroneous state");
+      PRECICE_INFO("Implicitly finalizing in destructor while Participant is in an erroneous state");
     } else {
       PRECICE_INFO("Implicitly finalizing in destructor");
     }
