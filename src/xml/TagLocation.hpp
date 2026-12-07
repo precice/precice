@@ -1,30 +1,26 @@
 #pragma once
 
+#include <string>
 #include "fmt/format.h"
 
 namespace precice::xml {
 
-struct TagLocation {
-  int first = -1;
-  int last  = -1;
+class ConfigParser;
 
-  void operator=(int line)
-  {
-    first = line;
-    last  = line;
-  }
+struct TagLocation {
+  int           first  = -1;
+  int           last   = -1;
+  ConfigParser *parser = nullptr;
+
+  std::string formatContext() const;
 };
 } // namespace precice::xml
 
 template <>
-struct precice::fmt::formatter<::precice::xml::TagLocation> : formatter<string_view> {
+struct precice::fmt::formatter<::precice::xml::TagLocation> : formatter<std::string> {
   template <typename FormatContext>
   auto format(const ::precice::xml::TagLocation &v, FormatContext &ctx) const
   {
-    if (v.first == v.last || v.last == -1) {
-      return precice::fmt::format_to(ctx.out(), "line {}", v.first);
-    } else {
-      return precice::fmt::format_to(ctx.out(), "lines {}-{}", v.first, v.last);
-    }
+    return fmt::formatter<std::string>::format(v.formatContext(), ctx);
   }
 };
