@@ -171,6 +171,18 @@ jobs:
           UCX_MEM_EVENTS: n # reduces the ucx/ucs load times
         working-directory: build
         run: su -c "ctest -j" "$PRECICE_USER"
+      - name: Print failed tests to summary
+        if: failure()
+        run: |
+          FILE=data.txt
+          if [ -s build/Testing/Temporary/LastTestsFailed.log ]; then
+          {
+            echo "## Failing tests"
+            echo "| ID | Failed Test |"
+            echo "|----|-------|"
+            sort -t: -k1,1n "$FILE" | awk -F: 'NF {print "| "$1" | "$2" |"}'
+          } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Coverage Report
         working-directory: build
         if: ${{ matrix.COVFLAGS }}
@@ -264,6 +276,18 @@ jobs:
         OMPI_MCA_pml: ob1
       working-directory: build
       run: ctest -j
+    - name: Print failed tests to summary
+      if: failure()
+      run: |
+        FILE=data.txt
+        if [ -s build/Testing/Temporary/LastTestsFailed.log ]; then
+        {
+          echo "## Failing tests"
+          echo "| ID | Failed Test |"
+          echo "|----|-------|"
+          sort -t: -k1,1n "$FILE" | awk -F: 'NF {print "| "$1" | "$2" |"}'
+        } >> "$GITHUB_STEP_SUMMARY"
+        fi
     - uses: actions/upload-artifact@v7
       if: failure()
       with:
@@ -323,6 +347,13 @@ jobs:
         run: |
           # Allow each test to rerun to iron out sporadic MPI failures
           ctest -j --repeat until-pass:3
+      - name: Print failed tests to summary
+        if: failure()
+        shell: pwsh
+        run: |
+          if (Test-Path build/Testing/Temporary/LastTestsFailed.log) {
+            Get-Content build/Testing/Temporary/LastTestsFailed.log | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+          }
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
