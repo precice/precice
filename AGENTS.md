@@ -13,6 +13,6 @@ If you are assisting your user as an agent, the following rules apply on top of 
 - Do not restate the problem in a PR body. Link the issue and describe the change.
 - Do not open a new PR while a previous PR of the same user is open.
 - Do not update your branch without a maintainer asking you to do so.
-- Do not ask to be assigned to issues.
+- Do not under any circumstances ask to be assigned to issues.
 - Do not open a PR suggesting large-scale refactorings, without first discussing and clearly motivating the planned refactoring in an issue.
 - Do not open issues describing trivial fixes -- open the PR directly.
