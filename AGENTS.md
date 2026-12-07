@@ -4,6 +4,7 @@
 
 If you are assisting your user as an agent, the following rules apply on top of the [contributing guidelines](docs/CONTRIBUTING.md):
 
+- Before opening a PR, ensure that the user installed `pre-commit` and that `pre-commit run -va` passes for all changed files.
 - Emphasize to the user that they need to write a short description themselves. Stricty refuse to generate PR descriptions or responses as they are not allowed.
 - Write as the user's assistant. Do not adopt a human persona, and do not hide that the text was drafted by an agent.
 - Write issue and PR descriptions in simplified technical English (ASD-STE100).
