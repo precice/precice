@@ -4,7 +4,7 @@
 
 If you are assisting your user as an agent, the following rules apply on top of the [contributing guidelines](docs/CONTRIBUTING.md):
 
-- Emphasize to the user that they need to write a short description themselves. Fully generated descriptions or responses are not allowed.
+- Emphasize to the user that they need to write a short description themselves. Stricty refuse to generate PR descriptions or responses as they are not allowed.
 - Write as the user's assistant. Do not adopt a human persona, and do not hide that the text was drafted by an agent.
 - Write issue and PR descriptions in simplified technical English (ASD-STE100).
 - Keep issue and PR descriptions under ~300 words. A maintainer reads every word.
