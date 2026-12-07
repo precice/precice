@@ -174,13 +174,12 @@ jobs:
       - name: Print failed tests to summary
         if: failure()
         run: |
-          FILE=data.txt
           if [ -s build/Testing/Temporary/LastTestsFailed.log ]; then
           {
             echo "## Failing tests"
             echo "| ID | Failed Test |"
             echo "|----|-------|"
-            sort -t: -k1,1n "$FILE" | awk -F: 'NF {print "| "$1" | "$2" |"}'
+            sort -t: -k1,1n build/Testing/Temporary/LastTestsFailed.log | awk -F: 'NF {print "| "$1" | "$2" |"}'
           } >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Coverage Report
@@ -279,13 +278,12 @@ jobs:
     - name: Print failed tests to summary
       if: failure()
       run: |
-        FILE=data.txt
         if [ -s build/Testing/Temporary/LastTestsFailed.log ]; then
         {
           echo "## Failing tests"
           echo "| ID | Failed Test |"
           echo "|----|-------|"
-          sort -t: -k1,1n "$FILE" | awk -F: 'NF {print "| "$1" | "$2" |"}'
+          sort -t: -k1,1n build/Testing/Temporary/LastTestsFailed.log | awk -F: 'NF {print "| "$1" | "$2" |"}'
         } >> "$GITHUB_STEP_SUMMARY"
         fi
     - uses: actions/upload-artifact@v7
