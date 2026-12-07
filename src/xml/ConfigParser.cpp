@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <libxml/SAX2.h>
@@ -10,8 +11,10 @@
 #include <unordered_set>
 #include <utility>
 
+#include "fmt/format.h"
 #include "logging/LogMacros.hpp"
 #include "logging/Logger.hpp"
+#include "profiling/Event.hpp"
 #include "utils/Hash.hpp"
 #include "utils/String.hpp"
 #include "xml/ConfigParser.hpp"
@@ -39,6 +42,17 @@ std::string decodeXML(std::string_view xml)
   return decodedXml;
 }
 
+/// class that allows passing the parser context as user data
+struct UserData {
+  ConfigParser  *parser = nullptr;
+  xmlParserCtxt *ctxt   = nullptr;
+
+  int getLine()
+  {
+    return xmlSAX2GetLineNumber(ctxt);
+  }
+};
+
 // ------------------------- Callback functions for libxml2  -------------------------
 
 void OnStartElementNs(
@@ -65,11 +79,10 @@ void OnStartElementNs(
     attributesMap[attributeName] = decodeXML(value);
   }
 
-  auto pParser = static_cast<ConfigParser *>(ctx);
-
   std::string_view sPrefix(prefix == nullptr ? "" : reinterpret_cast<const char *>(prefix));
 
-  pParser->OnStartElement(reinterpret_cast<const char *>(localname), sPrefix, attributesMap);
+  auto pud = static_cast<UserData *>(ctx);
+  pud->parser->OnStartElement(reinterpret_cast<const char *>(localname), sPrefix, attributesMap, pud->getLine());
 }
 
 void OnEndElementNs(
@@ -78,14 +91,14 @@ void OnEndElementNs(
     const xmlChar *prefix,
     const xmlChar *URI)
 {
-  ConfigParser *pParser = static_cast<ConfigParser *>(ctx);
-  pParser->OnEndElement();
+  auto pud = static_cast<UserData *>(ctx);
+  pud->parser->OnEndElement(pud->getLine());
 }
 
 void OnCharacters(void *ctx, const xmlChar *ch, int len)
 {
-  ConfigParser *pParser = static_cast<ConfigParser *>(ctx);
-  pParser->OnTextSection(std::string(reinterpret_cast<const char *>(ch), len));
+  auto pud = static_cast<UserData *>(ctx);
+  pud->parser->OnTextSection(std::string(reinterpret_cast<const char *>(ch), len));
 }
 
 void OnStructuredErrorFunc(void *userData, const xmlError *error)
@@ -97,7 +110,8 @@ void OnStructuredErrorFunc(void *userData, const xmlError *error)
     return;
   }
 
-  ConfigParser::MessageProxy(error->level, message);
+  auto pud = static_cast<UserData *>(userData);
+  ConfigParser::MessageProxy(error->level, message, pud->getLine());
 }
 
 // Required for versions before 2.12.0 of libxml
@@ -108,12 +122,14 @@ void OnStructuredErrorFunc(void *userData, xmlError *error)
 
 void OnErrorFunc(void *userData, const char *error, ...)
 {
-  ConfigParser::MessageProxy(XML_ERR_ERROR, error);
+  auto pud = static_cast<UserData *>(userData);
+  ConfigParser::MessageProxy(XML_ERR_ERROR, error, pud->getLine());
 }
 
 void OnFatalErrorFunc(void *userData, const char *error, ...)
 {
-  ConfigParser::MessageProxy(XML_ERR_FATAL, error);
+  auto pud = static_cast<UserData *>(userData);
+  ConfigParser::MessageProxy(XML_ERR_FATAL, error, pud->getLine());
 }
 
 // ------------------------- ConfigParser implementation  -------------------------
@@ -145,24 +161,50 @@ ConfigParser::ConfigParser(std::string_view filePath)
   readXmlFile(std::string(filePath));
 }
 
-void ConfigParser::MessageProxy(int level, std::string_view mess)
+void ConfigParser::MessageProxy(int level, std::string_view mess, int line)
 {
+  auto message = precice::fmt::format("In line {}: {}", line, mess);
   switch (level) {
   case (XML_ERR_FATAL):
   case (XML_ERR_ERROR):
-    PRECICE_ERROR(mess);
+    PRECICE_ERROR(message);
     break;
   case (XML_ERR_WARNING):
-    PRECICE_WARN(mess);
+    PRECICE_WARN(message);
     break;
   default:
-    PRECICE_INFO(mess);
+    PRECICE_INFO(message);
   }
 }
 
 std::string ConfigParser::hash() const
 {
   return _hash;
+}
+
+std::string ConfigParser::readFileContent(std::string const &filePath) const
+{
+  // We get the filesystem, preallocate a string and then read the entire file in one go.
+  profiling::Event e("readConfiguration", profiling::Fundamental);
+
+  std::ifstream ifs{filePath};
+  PRECICE_CHECK(ifs, "XML parser was unable to open configuration file \"{}\"", filePath);
+
+#ifdef _WIN32
+  // On windows, the returned file_size is an upper bound. So we have to read buffered here.
+  std::string content{std::istreambuf_iterator<char>(ifs), std::istreambuf_iterator<char>()};
+#else
+  std::error_code ec;
+  auto            size = std::filesystem::file_size(filePath, ec);
+  PRECICE_CHECK(!ec, "XML parser was unable to get the size of the configuration file \"{}\": {}", filePath, ec.message());
+
+  std::string content(size, '\0');
+  ifs.read(content.data(), size);
+#endif
+
+  PRECICE_CHECK(!content.empty(), "The configuration file \"{}\" is empty.", filePath);
+
+  return content;
 }
 
 int ConfigParser::readXmlFile(std::string const &filePath)
@@ -179,21 +221,26 @@ int ConfigParser::readXmlFile(std::string const &filePath)
   SAXHandler.error          = OnErrorFunc;
   SAXHandler.fatalError     = OnFatalErrorFunc;
 
-  std::ifstream ifs{filePath};
-  PRECICE_CHECK(ifs, "XML parser was unable to open configuration file \"{}\"", filePath);
+  _content = readFileContent(filePath);
 
-  std::string content{std::istreambuf_iterator<char>(ifs), std::istreambuf_iterator<char>()};
+  _hash = utils::preciceHash(_content);
 
-  PRECICE_CHECK(!content.empty(), "The configuration file \"{}\" is empty.", filePath);
+  // Create userdata for parser first without the parser context
+  UserData userdata;
+  userdata.parser = this;
 
-  _hash = utils::preciceHash(content);
+  // Then create the parser context with the local userdata
+  auto ctxt = std::unique_ptr<xmlParserCtxt, void (*)(xmlParserCtxtPtr)>(
+      xmlCreatePushParserCtxt(&SAXHandler, static_cast<void *>(&userdata),
+                              _content.c_str(), _content.size(), nullptr),
+      xmlFreeParserCtxt);
+  PRECICE_CHECK(ctxt != nullptr, "XML parser was unable to create a push parser context for file \"{}\"", filePath);
 
-  xmlParserCtxtPtr ctxt = xmlCreatePushParserCtxt(&SAXHandler, static_cast<void *>(this),
-                                                  content.c_str(), content.size(), nullptr);
+  // Set the parser context inside the userdata
+  userdata.ctxt = ctxt.get();
 
-  xmlParseChunk(ctxt, nullptr, 0, 1);
-  xmlFreeParserCtxt(ctxt);
-  xmlCleanupParser();
+  // Finally parse the input
+  xmlParseChunk(ctxt.get(), nullptr, 0, 1);
 
   return 0;
 }
@@ -247,9 +294,9 @@ void ConfigParser::connectTags(const ConfigurationContext &context, std::vector<
         matches.erase(std::remove_if(matches.begin(), matches.end(), [](auto &m) { return m.distance > 2; }), matches.end());
         std::vector<std::string> stringMatches;
         std::transform(matches.begin(), matches.end(), std::back_inserter(stringMatches), [](auto &m) { return m.name; });
-        PRECICE_ERROR("The configuration contains an unknown tag <{}>. Did you mean <{}>?", expectedName, fmt::join(stringMatches, ">,<"));
+        PRECICE_ERROR("The configuration contains an unknown tag <{}> on {}. Did you mean <{}>?", expectedName, subtag->location, fmt::join(stringMatches, ">,<"));
       } else {
-        PRECICE_ERROR("The configuration contains an unknown tag <{}>. Expected tags are {}.", expectedName, fmt::join(names, ", "));
+        PRECICE_ERROR("The configuration contains an unknown tag <{}> on {}. Expected tags are {}.", expectedName, subtag->location, fmt::join(names, ", "));
       }
     }
 
@@ -258,32 +305,34 @@ void ConfigParser::connectTags(const ConfigurationContext &context, std::vector<
 
     if ((pDefSubTag->_occurrence == XMLTag::OCCUR_ONCE) || (pDefSubTag->_occurrence == XMLTag::OCCUR_NOT_OR_ONCE)) {
       PRECICE_CHECK(usedTags.count(pDefSubTag->_fullName) == 0,
-                    "Tag <{}> is not allowed to occur multiple times.", pDefSubTag->_fullName);
+                    "Tag <{}> on {} is not allowed to occur multiple times.", pDefSubTag->_fullName, subtag->location);
       usedTags.emplace(pDefSubTag->_fullName);
     }
 
     pDefSubTag->_configuredNamespaces[pDefSubTag->_namespace] = true;
-    pDefSubTag->readAttributes(subtag->m_aAttributes);
-    pDefSubTag->_listener.xmlTagCallback(context, *pDefSubTag);
+    pDefSubTag->readAttributes(subtag->m_aAttributes, subtag->location);
+    pDefSubTag->_listener.xmlTagCallback(context, *pDefSubTag, subtag->location);
     pDefSubTag->_configured = true;
 
     connectTags(context, pDefSubTag->_subtags, subtag->m_aSubTags);
 
-    pDefSubTag->areAllSubtagsConfigured();
-    pDefSubTag->_listener.xmlEndTagCallback(context, *pDefSubTag);
+    pDefSubTag->areAllSubtagsConfigured(subtag->location);
+    pDefSubTag->_listener.xmlEndTagCallback(context, *pDefSubTag, subtag->location);
   }
 }
 
 void ConfigParser::OnStartElement(
     std::string_view    localname,
     std::string_view    prefix,
-    CTag::AttributePair attributes)
+    CTag::AttributePair attributes,
+    int                 line)
 {
   auto pTag = std::make_shared<CTag>();
 
   pTag->m_Prefix      = prefix;
   pTag->m_Name        = localname;
   pTag->m_aAttributes = std::move(attributes);
+  pTag->location      = line;
 
   if (not m_CurrentTags.empty()) {
     auto pParentTag = m_CurrentTags.back();
@@ -294,8 +343,9 @@ void ConfigParser::OnStartElement(
   m_CurrentTags.push_back(pTag);
 }
 
-void ConfigParser::OnEndElement()
+void ConfigParser::OnEndElement(int line)
 {
+  m_CurrentTags.back()->location.last = line;
   m_CurrentTags.pop_back();
 }
 

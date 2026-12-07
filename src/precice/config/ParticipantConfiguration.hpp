@@ -1,10 +1,11 @@
 #pragma once
 
 #include <Eigen/Core>
+#include <memory>
 #include <string>
 #include <vector>
 #include "action/SharedPointer.hpp"
-#include "io/SharedPointer.hpp"
+#include "io/config/ExportConfiguration.hpp"
 #include "logging/Logger.hpp"
 #include "mapping/SharedPointer.hpp"
 #include "mapping/config/MappingConfigurationTypes.hpp"
@@ -37,7 +38,7 @@ public:
    */
   void xmlTagCallback(
       const xml::ConfigurationContext &context,
-      xml::XMLTag                     &callingTag) override;
+      xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   /**
    * @brief Callback function required for use of automatic configuration.
@@ -46,7 +47,7 @@ public:
    */
   void xmlEndTagCallback(
       const xml::ConfigurationContext &context,
-      xml::XMLTag                     &callingTag) override;
+      xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   std::size_t nParticipants() const;
 
@@ -125,7 +126,7 @@ private:
 
   action::PtrActionConfiguration _actionConfig;
 
-  io::PtrExportConfiguration _exportConfig;
+  std::unique_ptr<io::ExportConfiguration> _exportConfig;
 
   std::vector<impl::PtrParticipant> _participants;
 

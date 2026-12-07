@@ -1,5 +1,5 @@
-cmake_minimum_required (VERSION 3.22.1)
-project(preCICE VERSION 3.3.1 LANGUAGES CXX)
+cmake_minimum_required (VERSION 3.28.3)
+project(preCICE VERSION 3.5.0 LANGUAGES CXX)
 set(preCICE_SOVERSION ${preCICE_VERSION_MAJOR})
 
 #
@@ -65,7 +65,7 @@ option(PRECICE_CONFIGURE_PACKAGE_GENERATION "Configure package generation." ON)
 option(PRECICE_FEATURE_GINKGO_MAPPING "Enable use of Ginkgo for accelerated data mapping." OFF)
 option(PRECICE_FEATURE_KOKKOS_KERNELS_MAPPING "Enable use of Kokkos kernels for accelerated PU-RBF data mapping." OFF)
 option(BUILD_TESTING "Build tests" ON)
-option(PRECICE_ALWAYS_VALIDATE_LIBS "Validate libraries even after the validatation succeeded." OFF)
+option(PRECICE_ALWAYS_VALIDATE_LIBS "Validate libraries even after the validation succeeded." OFF)
 option(PRECICE_BINDINGS_C "Enable the native C bindings" ON)
 option(PRECICE_BINDINGS_FORTRAN "Enable the native Fortran bindings" ON)
 option(PRECICE_BUILD_TOOLS "Build the \"precice-tools\" executable" ON)
@@ -178,7 +178,7 @@ add_feature_info(PRECICE_BUILD_TOOLS PRECICE_BUILD_TOOLS
    This feature can be enabled/disabled by setting the PRECICE_BUILD_TOOLS CMake option.
   ")
   add_feature_info(PRECICE_FEATURE_LIBBACKTRACE_STACKTRACES PRECICE_FEATURE_LIBBACKTRACE_STACKTRACES
-  "Enables libbacktrace for stracktrace generation.
+  "Enables libbacktrace for stacktrace generation.
 
    preCICE assertions are helpful during development, however, the default stacktraces may not be sufficient.
    This feature enables the support for libbacktrace in boost.stacktrace.
@@ -186,11 +186,11 @@ add_feature_info(PRECICE_BUILD_TOOLS PRECICE_BUILD_TOOLS
    This feature can be enabled/disabled by setting the PRECICE_FEATURE_LIBBACKTRACE_STACKTRACES CMake option.
   ")
   add_feature_info(PRECICE_FEATURE_PROFILING_COMPRESSION PRECICE_FEATURE_PROFILING_COMPRESSION
-  "Enables LZAM compression of profiling data.
+  "Enables LZMA compression of profiling data.
 
    preCICE profiling information can be useful, but in some cases the size of the rank files can become too large.
    This feature enables LZMA compression of the records with the fastest preset to reduce the output sizes.
-   Not that this feature introduces some profiling overhead when flushing the buffered records to file.
+   Note that this feature introduces some profiling overhead when flushing the buffered records to file.
 
    This feature can be enabled/disabled by setting the PRECICE_FEATURE_PROFILING_COMPRESSION CMake option.
   ")
@@ -219,10 +219,16 @@ if(POLICY CMP0167)
   cmake_policy(SET CMP0167 NEW)
 endif()
 
-option(Boost_USE_STATIC_LIBS "Force BoostConfig.cmake to find static libraries." OFF)
-find_package(Boost 1.74.0 REQUIRED CONFIG
-  COMPONENTS log log_setup program_options thread unit_test_framework
-  )
+option(Boost_USE_STATIC_LIBS "Use static Boost libraries." OFF)
+if(Boost_USE_STATIC_LIBS)
+  message(FATAL_ERROR "Boost_USE_STATIC_LIBS must be OFF because preCICE requires shared Boost.Log libraries.")
+endif()
+set(_precice_boost_components log log_setup program_options thread)
+if(BUILD_TESTING)
+  list(APPEND _precice_boost_components unit_test_framework)
+endif()
+find_package(Boost 1.83.0 REQUIRED CONFIG COMPONENTS ${_precice_boost_components})
+unset(_precice_boost_components)
 mark_as_advanced(Boost_INCLUDE_DIR Boost_LOG_LIBRARY_RELEASE Boost_LOG_SETUP_LIBRARY_RELEASE Boost_PROGRAM_OPTIONS_LIBRARY_RELEASE Boost_SYSTEM_LIBRARY_RELEASE Boost_THREAD_LIBRARY_RELEASE Boost_UNIT_TEST_FRAMEWORK_LIBRARY_RELEASE)
 mark_as_advanced(Boost_INCLUDE_DIR Boost_LOG_LIBRARY_DEBUG Boost_LOG_SETUP_LIBRARY_DEBUG Boost_PROGRAM_OPTIONS_LIBRARY_DEBUG Boost_SYSTEM_LIBRARY_DEBUG Boost_THREAD_LIBRARY_DEBUG Boost_UNIT_TEST_FRAMEWORK_LIBRARY_DEBUG)
 message(STATUS "Found Boost ${Boost_VERSION}")
@@ -268,7 +274,7 @@ if (PRECICE_FEATURE_PETSC_MAPPING)
     xsdk_tpl_require(PETSC PETSC_DIR PETSC_ARCH)
     # PETSc detection uses primarily these ENVs
   endif()
-  find_package(PETSc 3.15 REQUIRED)
+  find_package(PETSc 3.19 REQUIRED)
   # No validation required as PETSc does this internally
   message(STATUS "Found PETSc ${PETSc_VERSION}")
 else()
@@ -434,7 +440,6 @@ target_link_libraries(preciceCore PUBLIC
   Boost::log_setup
   Boost::program_options
   Boost::thread
-  Boost::unit_test_framework
   )
 if(UNIX OR APPLE OR MINGW)
   target_compile_definitions(preciceCore PUBLIC _GNU_SOURCE)
@@ -525,10 +530,9 @@ if (PRECICE_FEATURE_GINKGO_MAPPING)
       src/mapping/device/GinkgoRBFKernels.cpp
     )
 
-    target_link_libraries(preciceCore PRIVATE Ginkgo::ginkgo)
     if (NOT PRECICE_FEATURE_KOKKOS_KERNELS_MAPPING)
       # Otherwise, linking to Kokkos is handled through the kernels interface
-      target_link_libraries(preciceCore PRIVATE Kokkos::kokkos)
+      target_link_libraries(preciceCore PUBLIC Kokkos::kokkos)
     endif()
 
   # Now we setup cuSolver and hipSOLVER for preCICE
@@ -651,6 +655,44 @@ set_property(TARGET precice APPEND PROPERTY PUBLIC_HEADER
     ${PROJECT_BINARY_DIR}/src/precice/export.h)
 
 #
+# Mocked interface
+#
+add_library(preciceMocked SHARED)
+set_target_properties(preciceMocked PROPERTIES
+  VERSION ${preCICE_VERSION}
+  SOVERSION ${preCICE_SOVERSION}
+  CXX_STANDARD ${PRECICE_CXX_STANDARD}
+  CXX_STANDARD_REQUIRED Yes
+  CXX_EXTENSIONS No
+)
+# Workaround for making exports work for the mocked preCICE library when building preCICE as a shared library
+target_compile_definitions(preciceMocked PUBLIC preciceCore_EXPORTS)
+if(PRECICE_HIDE_SYMBOLS)
+  set_target_properties(preciceMocked PROPERTIES
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN YES
+  )
+else()
+  set_target_properties(preciceMocked PROPERTIES
+    CXX_VISIBILITY_PRESET default
+    VISIBILITY_INLINES_HIDDEN NO
+  )
+endif()
+target_sources(preciceMocked PRIVATE
+  extras/mock/preciceMocked.cpp
+  ${CMAKE_BINARY_DIR}/src/precice/impl/versions.cpp)
+
+target_include_directories(preciceMocked PUBLIC
+  $<BUILD_INTERFACE:${preCICE_SOURCE_DIR}/src>
+  $<BUILD_INTERFACE:${preCICE_BINARY_DIR}/src>
+  $<INSTALL_INTERFACE:include>
+  )
+
+target_link_libraries(preciceMocked PRIVATE LibXml2::LibXml2 fmtlib-static)
+target_compile_definitions(preciceMocked PRIVATE PRECICE_NO_MPI)
+add_dependencies(preciceMocked GitRevision) # ensure the version.cpp exists
+
+#
 # Configuration of precice tools
 #
 if (PRECICE_BUILD_TOOLS)
@@ -681,6 +723,7 @@ IF (BUILD_TESTING)
   target_link_libraries(testprecice
     PRIVATE
     preciceCore
+    Boost::unit_test_framework
     )
   set_target_properties(testprecice PROPERTIES
     CXX_STANDARD ${PRECICE_CXX_STANDARD}
@@ -778,6 +821,16 @@ install(TARGETS precice
   INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/precice
   )
 
+# Install mock
+install(TARGETS preciceMocked
+  EXPORT preciceTargets
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/precice
+  INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/precice
+  )
+
 if(PRECICE_BUILD_TOOLS)
   install(TARGETS precice-tools precice-version precice-config-validate precice-config-doc
     EXPORT preciceTargets
@@ -822,6 +875,7 @@ file(COPY "cmake/preciceConfig.cmake"
 
 # Add an alias to allow subprojects to use the namespaced name
 add_library(precice::precice ALIAS precice)
+add_library(precice::preciceMocked ALIAS preciceMocked)
 
 
 # Set the directory used to prepare files for packaging
@@ -897,6 +951,12 @@ if (BUILD_TESTING)
   print_section("TESTS")
 
   include(${CMAKE_CURRENT_LIST_DIR}/cmake/CTestConfig.cmake)
+
+  #
+  # Golden tests for the mocked interface
+  #
+
+  include(${CMAKE_CURRENT_LIST_DIR}/extras/mock/tests/api/tests.cmake)
 
   #
   # Add test_install

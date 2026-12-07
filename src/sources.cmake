@@ -137,7 +137,6 @@ target_sources(preciceCore
     src/io/ExportVTU.hpp
     src/io/ExportXML.cpp
     src/io/ExportXML.hpp
-    src/io/SharedPointer.hpp
     src/io/TXTReader.cpp
     src/io/TXTReader.hpp
     src/io/TXTTableWriter.cpp
@@ -348,6 +347,7 @@ target_sources(preciceCore
     src/xml/ConfigParser.hpp
     src/xml/Printer.cpp
     src/xml/Printer.hpp
+    src/xml/TagLocation.hpp
     src/xml/ValueParser.cpp
     src/xml/ValueParser.hpp
     src/xml/XMLAttribute.hpp

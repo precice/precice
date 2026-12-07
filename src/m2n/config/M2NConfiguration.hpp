@@ -48,9 +48,9 @@ public:
 
   bool isM2NConfigured(const std::string &acceptor, const std::string &connector);
 
-  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag) override;
+  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
-  void xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag) override {}
+  void xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override {}
 
 private:
   logging::Logger _log{"m2n::M2NConfiguration"};

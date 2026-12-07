@@ -5,6 +5,7 @@ target_sources(testprecice
     PRIVATE
     src/acceleration/test/AccelerationIntraCommTest.cpp
     src/acceleration/test/AccelerationSerialTest.cpp
+    src/acceleration/test/OnBoundViolationTest.cpp
     src/acceleration/test/ParallelMatrixOperationsTest.cpp
     src/acceleration/test/PreconditionerTest.cpp
     src/acceleration/test/QRFactorizationTest.cpp
@@ -113,5 +114,6 @@ target_sources(testprecice
     src/utils/tests/StringTest.cpp
     src/xml/tests/ParserTest.cpp
     src/xml/tests/PrinterTest.cpp
+    src/xml/tests/ValueParserTest.cpp
     src/xml/tests/XMLTest.cpp
     )

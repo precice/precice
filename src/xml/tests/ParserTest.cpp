@@ -24,7 +24,7 @@ struct CallbackHostAttr : public XMLTag::Listener {
   bool            boolValue;
   std::string     stringValue;
 
-  void xmlTagCallback(const ConfigurationContext &context, XMLTag &callingTag) override
+  void xmlTagCallback(const ConfigurationContext &context, XMLTag &callingTag, xml::TagLocation loc) override
   {
     if (callingTag.getName() == "test-double") {
       doubleValue = callingTag.getDoubleAttributeValue("attribute");
@@ -55,7 +55,7 @@ struct CallbackHostAttr : public XMLTag::Listener {
     }
   }
 
-  void xmlEndTagCallback(const ConfigurationContext &context, XMLTag &callingTag) override
+  void xmlEndTagCallback(const ConfigurationContext &context, XMLTag &callingTag, xml::TagLocation loc) override
   {
     std::ignore = callingTag;
   }
@@ -104,7 +104,7 @@ BOOST_AUTO_TEST_CASE(AttributeTypeTest)
   rootTag.addSubtag(testcaseTag);
 
   auto hash = configure(rootTag, ConfigurationContext{}, filename);
-  BOOST_TEST(hash == "60a732f93a3a52eea0b33582a0ce0e92");
+  BOOST_TEST(hash == "658c2fd621ed5a63984ea0f752148ec1");
 
   BOOST_TEST(cb.boolValue == true);
   BOOST_TEST(cb.doubleValue == 3.1);
@@ -184,12 +184,12 @@ struct ContextListener : public XMLTag::Listener {
   ConfigurationContext startContext;
   ConfigurationContext endContext;
 
-  void xmlTagCallback(const ConfigurationContext &context, XMLTag &callingTag) override
+  void xmlTagCallback(const ConfigurationContext &context, XMLTag &callingTag, xml::TagLocation loc) override
   {
     startContext = context;
   }
 
-  void xmlEndTagCallback(const ConfigurationContext &context, XMLTag &callingTag) override
+  void xmlEndTagCallback(const ConfigurationContext &context, XMLTag &callingTag, xml::TagLocation loc) override
   {
     endContext = context;
   }
@@ -226,6 +226,26 @@ BOOST_AUTO_TEST_CASE(Decode)
   BOOST_TEST(decodeXML("Apostrophe &apos; test") == "Apostrophe ' test");
 
   BOOST_TEST(decodeXML("&quot; &lt; &gt; &gt; &lt; &amp; &quot; &amp; &apos;") == "\" < > > < & \" & '");
+}
+
+PRECICE_TEST_SETUP(1_rank)
+BOOST_AUTO_TEST_CASE(MissingRequiredAttributeIncludesTagName)
+{
+  PRECICE_TEST();
+  std::string filename(getPathToSources() + "/xml/tests/config_xmltest_missing_attribute.xml");
+
+  CallbackHostAttr cb;
+  XMLTag           rootTag(cb, "configuration", XMLTag::OCCUR_ONCE);
+  XMLTag           testTag(cb, "test-missing-attr", XMLTag::OCCUR_ONCE);
+
+  XMLAttribute<std::string> requiredAttr("required-attr");
+  testTag.addAttribute(requiredAttr);
+  rootTag.addSubtag(testTag);
+
+  BOOST_CHECK_EXCEPTION(
+      configure(rootTag, ConfigurationContext{}, filename),
+      ::precice::Error,
+      ::precice::testing::errorContains("The tag <test-missing-attr> on line 3 of the configuration is missing required attribute \"required-attr\"."));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

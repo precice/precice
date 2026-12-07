@@ -70,9 +70,6 @@ public:
       const std::string     &name,
       const Eigen::Vector3d &value);
 
-  /// Closes the file, is automatically called on destruction.
-  void close();
-
   /// Resets the table information.
   void reset();
 
@@ -103,7 +100,7 @@ private:
 
 // Required in order to print the vector types via the fmt interface
 template <>
-struct fmt::formatter<precice::io::TXTTableWriter::DataType> : formatter<string_view> {
+struct precice::fmt::formatter<precice::io::TXTTableWriter::DataType> : formatter<string_view> {
   // parse is inherited from formatter<string_view>.
 
   auto format(precice::io::TXTTableWriter::DataType c, format_context &ctx) const;
