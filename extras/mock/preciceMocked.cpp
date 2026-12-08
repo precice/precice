@@ -270,12 +270,12 @@ public:
   } mockParseState;
 
   // Configuration parsing methods
-  void                     parseConfig();
-  void                     parseMockConfig();
-  void                     applyMaxIterationsOverride();
-  void                     mergeCouplingScheme();
-  std::string              formatCouplingState() const;
-  std::vector<std::string> buildInitializeLogMessages() const;
+  void        parseConfig();
+  void        parseMockConfig();
+  void        applyMaxIterationsOverride();
+  void        mergeCouplingScheme();
+  std::string formatCouplingState() const;
+  void        logInitialize() const;
 
   // Validation / query helpers
   bool isMeshUsed(const std::string &meshName) const;
@@ -394,40 +394,31 @@ std::string impl::ParticipantImpl::formatCouplingState() const
   return state.str();
 }
 
-std::vector<std::string> impl::ParticipantImpl::buildInitializeLogMessages() const
+void impl::ParticipantImpl::logInitialize() const
 {
-  std::vector<std::string> messages;
-  messages.emplace_back("This is preCICE version " PRECICE_VERSION " (mock)");
-  messages.emplace_back(std::string("Revision info: ") + precice::preciceRevision);
-  messages.emplace_back("Build type: "
+  logPrecice("This is preCICE version " PRECICE_VERSION " (mock)");
+  logPrecice("Revision info: {}", precice::preciceRevision);
+  logPrecice("Build type: "
 #ifndef NDEBUG
-                        "Debug"
+             "Debug"
 #else
-                        "Release"
+             "Release"
 #endif
   );
 
-  try {
-    messages.push_back(std::string("Working directory \"") + std::filesystem::current_path().string() + "\"");
-  } catch (const std::filesystem::filesystem_error &fse) {
-    messages.push_back(std::string("Working directory unknown due to error \"") + fse.what() + "\"");
-  }
+  logPrecice("Working directory \"{}", std::filesystem::current_path().string());
 
-  if (runtimeState.mockConfigExists) {
-    messages.push_back(std::string("Configuring preCICE (mock) with configuration \"") +
-                       std::filesystem::absolute(config).string() + "\" and mock configuration \"" +
-                       std::filesystem::absolute(mockConfigPath).string() + "\"");
-  } else {
-    messages.push_back(std::string("Configuring preCICE (mock) with configuration \"") +
-                       std::filesystem::absolute(config).string() +
-                       "\" and default mock configuration. See the mock-README about how to adjust this.");
-  }
+  logPrecice("Configuring mocked preCICE with configuration \"{}\".", std::filesystem::absolute(config).string());
 
-  messages.push_back(std::string("I am participant \"") + participantName + "\"");
+  logPrecice("Mock configuration \"{}\" was {}",
+             std::filesystem::absolute(mockConfigPath).string(),
+             (runtimeState.mockConfigExists ? "found" : "not found"));
 
-  messages.emplace_back("Setting up primary communication to coupling partner/s");
-  messages.emplace_back("Primary ranks are connected");
-  messages.emplace_back("Setting up preliminary secondary communication to coupling partner/s");
+  logPrecice("I am participant \"{}\"", participantName);
+
+  logPrecice("Setting up primary communication to coupling partner/s");
+  logPrecice("Primary ranks are connected");
+  logPrecice("Setting up preliminary secondary communication to coupling partner/s");
 
   for (const auto &meshEntry : configData.meshes) {
     const auto &meshInfo = meshEntry.second;
@@ -435,14 +426,12 @@ std::vector<std::string> impl::ParticipantImpl::buildInitializeLogMessages() con
       continue;
     }
 
-    messages.push_back(std::string("Prepare partition for mesh ") + meshInfo.name);
-    messages.push_back(std::string("Gather mesh ") + meshInfo.name);
-    messages.push_back(std::string("Send global mesh ") + meshInfo.name);
+    logPrecice("Prepare partition for mesh {}", meshInfo.name);
+    logPrecice("Gather mesh {}", meshInfo.name);
+    logPrecice("Send global mesh {}", meshInfo.name);
   }
 
-  messages.push_back(formatCouplingState());
-
-  return messages;
+  logPrecice(formatCouplingState());
 }
 
 // SAX callback handlers for config parsing
@@ -1339,9 +1328,7 @@ void Participant::initialize()
 
   // Print startup banner (only on rank 0) at the end of the setup block.
   if (_impl->primary) {
-    for (const auto &message : _impl->buildInitializeLogMessages()) {
-      logPrecice(message);
-    }
+    _impl->logInitialize();
   }
 }
 
