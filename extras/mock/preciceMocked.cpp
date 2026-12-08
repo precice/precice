@@ -359,7 +359,7 @@ impl::ParticipantImpl::ParticipantImpl(::precice::string_view participantName,
 template <typename... A>
 void logPrecice(A &&...a)
 {
-  std::cout << "---[precice] " << precice::fmt::format(std::forward<A>(a)...) << std::endl;
+  std::cout << "---[precice-mock] " << precice::fmt::format(std::forward<A>(a)...) << std::endl;
 }
 
 std::string impl::ParticipantImpl::formatCouplingState() const
