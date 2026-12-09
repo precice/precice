@@ -782,7 +782,7 @@ void impl::ParticipantImpl::parseConfig()
     throw;
   } catch (const std::exception &e) {
     throw precice::Error(precice::fmt::format(
-        "Warning: Could not parse configuration file '{}': {}. Using limited mock behavior.",
+        "Warning: Could not parse configuration file '{}': {}.",
         config.string(), e.what()));
   }
 }
@@ -795,6 +795,10 @@ void impl::ParticipantImpl::onMockStartElement(void *ctx, const xmlChar *localna
   auto       *impl = static_cast<impl::ParticipantImpl *>(ctx);
   std::string elemName(reinterpret_cast<const char *>(localname));
 
+  if (elemName == "mock-config") {
+    return;
+  }
+
   // Parse attributes into map
   std::map<std::string, std::string> attrs;
   unsigned int                       index = 0;
@@ -805,9 +809,17 @@ void impl::ParticipantImpl::onMockStartElement(void *ctx, const xmlChar *localna
     attrs[attrName]        = std::string(valueBegin, valueEnd - valueBegin);
   }
 
+  auto getAttr = [&attrs](const std::string &name) -> std::string {
+    auto it = attrs.find(name);
+    if (it != attrs.end()) {
+      return it->second;
+    }
+    throw std::runtime_error("Attribute not found in mock config: " + name);
+  };
+
   // Handle max-iterations-override at root level
   if (elemName == "max-iterations-override") {
-    std::string valueStr = attrs["value"];
+    std::string valueStr = getAttr("value");
     if (!valueStr.empty()) {
       int override = std::stoi(valueStr);
       if (override == -1 || override > 0) {
@@ -817,10 +829,12 @@ void impl::ParticipantImpl::onMockStartElement(void *ctx, const xmlChar *localna
     }
   } else if (elemName == "mocked-data") {
     MockDataConfig config;
-    config.meshName   = attrs["mesh"];
-    config.dataName   = attrs["data"];
-    config.expression = attrs["expression"];
+    config.meshName   = getAttr("mesh");
+    config.dataName   = getAttr("data");
+    config.expression = getAttr("expression");
     impl->mockConfig.dataConfigs.emplace_back(std::move(config));
+  } else {
+    throw std::runtime_error("Unknown tag in mock config: " + elemName);
   }
 }
 
@@ -840,7 +854,7 @@ void impl::ParticipantImpl::parseMockConfig()
     applyMaxIterationsOverride();
   } catch (const std::exception &e) {
     throw precice::Error(precice::fmt::format(
-        "Warning: Could not parse mock configuration file: {}. Using default buffer mode.",
+        "Warning: Could not parse mock configuration file: {}",
         e.what()));
   }
 }
