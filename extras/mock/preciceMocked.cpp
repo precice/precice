@@ -168,11 +168,6 @@ enum class DataMode {
   ScaledBuffer // Mode 3: Return written data buffer scaled/multiplied
 };
 
-enum class LoggingMode {
-  Mock,   // Mock-only: minimal logging, only essential mock behavior
-  PrecICE // PrecICE-style: verbose logging mimicking real preCICE
-};
-
 struct MockDataConfig {
   std::string         dataName;
   std::string         meshName;
@@ -190,9 +185,8 @@ struct MockConfig {
   double                                defaultScalarMultiplier = 1.0;
   double                                defaultRandomLower      = 0.0;
   double                                defaultRandomUpper      = 1.0;
-  uint32_t                              defaultRandomSeed       = 0;     // 0 means use default seed from rank
-  std::vector<double>                   defaultVectorMultiplier;         // Empty means use scalar
-  LoggingMode                           loggingMode = LoggingMode::Mock; // Default to mock mode
+  uint32_t                              defaultRandomSeed       = 0; // 0 means use default seed from rank
+  std::vector<double>                   defaultVectorMultiplier;     // Empty means use scalar
 };
 
 enum class DataType { Scalar = 1,
@@ -276,13 +270,12 @@ public:
   } mockParseState;
 
   // Configuration parsing methods
-  void                     parseConfig();
-  void                     parseMockConfig();
-  void                     applyMaxIterationsOverride();
-  void                     mergeCouplingScheme();
-  std::string              logPrefix() const;
-  std::string              formatCouplingState() const;
-  std::vector<std::string> buildInitializeLogMessages() const;
+  void        parseConfig();
+  void        parseMockConfig();
+  void        applyMaxIterationsOverride();
+  void        mergeCouplingScheme();
+  std::string formatCouplingState() const;
+  void        logInitialize() const;
 
   // Validation / query helpers
   bool isMeshUsed(const std::string &meshName) const;
@@ -363,9 +356,10 @@ impl::ParticipantImpl::ParticipantImpl(::precice::string_view participantName,
   parseConfig();
 }
 
-std::string impl::ParticipantImpl::logPrefix() const
+template <typename... A>
+void logPrecice(A &&...a)
 {
-  return (mockConfig.loggingMode == LoggingMode::PrecICE) ? "---[precice]  " : "[precice-mock]  ";
+  std::cout << "---[precice-mock] " << precice::fmt::format(std::forward<A>(a)...) << std::endl;
 }
 
 std::string impl::ParticipantImpl::formatCouplingState() const
@@ -400,89 +394,44 @@ std::string impl::ParticipantImpl::formatCouplingState() const
   return state.str();
 }
 
-std::vector<std::string> impl::ParticipantImpl::buildInitializeLogMessages() const
+void impl::ParticipantImpl::logInitialize() const
 {
-  std::vector<std::string> messages;
-  const double             effectiveTimeWindowSize = (configData.timeWindowSize > 0) ? configData.timeWindowSize : 1.0;
-
-  if (mockConfig.loggingMode == LoggingMode::PrecICE) {
-    messages.emplace_back("This is preCICE version " PRECICE_VERSION " (mock)");
-    messages.emplace_back(std::string("Revision info: ") + precice::preciceRevision);
-    messages.emplace_back("Build type: "
+  logPrecice("This is preCICE version " PRECICE_VERSION " (mock)");
+  logPrecice("Revision info: {}", precice::preciceRevision);
+  logPrecice("Build type: "
 #ifndef NDEBUG
-                          "Debug"
+             "Debug"
 #else
-                          "Release"
+             "Release"
 #endif
-    );
-  }
+  );
 
-  try {
-    messages.push_back(std::string("Working directory \"") + std::filesystem::current_path().string() + "\"");
-  } catch (const std::filesystem::filesystem_error &fse) {
-    messages.push_back(std::string("Working directory unknown due to error \"") + fse.what() + "\"");
-  }
+  logPrecice("Working directory \"{}", std::filesystem::current_path().string());
 
-  if (runtimeState.mockConfigExists) {
-    messages.push_back(std::string("Configuring preCICE (mock) with configuration \"") +
-                       std::filesystem::absolute(config).string() + "\" and mock configuration \"" +
-                       std::filesystem::absolute(mockConfigPath).string() + "\"");
-  } else {
-    messages.push_back(std::string("Configuring preCICE (mock) with configuration \"") +
-                       std::filesystem::absolute(config).string() +
-                       "\" and default mock configuration. See the mock-README about how to adjust this.");
-  }
+  logPrecice("Configuring mocked preCICE with configuration \"{}\".", std::filesystem::absolute(config).string());
 
-  if (mockConfig.loggingMode == LoggingMode::PrecICE) {
-    messages.push_back(std::string("I am participant \"") + participantName + "\"");
-  } else {
-    std::ostringstream summary;
-    summary << "Initialized with participant \"" << participantName << "\"";
-    messages.push_back(summary.str());
+  logPrecice("Mock configuration \"{}\" was {}",
+             std::filesystem::absolute(mockConfigPath).string(),
+             (runtimeState.mockConfigExists ? "found" : "not found"));
 
-    std::ostringstream configSummary;
-    configSummary << "Configuration: default-data-mode=";
-    if (mockConfig.defaultMode == DataMode::Random) {
-      configSummary << "random";
-    } else if (mockConfig.defaultMode == DataMode::ScaledBuffer) {
-      configSummary << "scaled";
-    } else {
-      configSummary << "buffer";
-    }
-    if (configData.isImplicitCoupling) {
-      configSummary << " max-iterations=" << configData.maxIterations;
-    }
-    if (configData.timeWindowSizeFirstParticipant) {
-      configSummary << " time-window-size=first-participant";
-    } else {
-      configSummary << " time-window-size=" << effectiveTimeWindowSize;
-    }
-    if (runtimeState.mockConfigExists) {
-      configSummary << " mock-config=yes";
-    }
-    messages.push_back(configSummary.str());
-  }
+  logPrecice("I am participant \"{}\"", participantName);
 
-  if (mockConfig.loggingMode == LoggingMode::PrecICE) {
-    messages.emplace_back("Setting up primary communication to coupling partner/s");
-    messages.emplace_back("Primary ranks are connected");
-    messages.emplace_back("Setting up preliminary secondary communication to coupling partner/s");
+  logPrecice("Setting up primary communication to coupling partner/s");
+  logPrecice("Primary ranks are connected");
+  logPrecice("Setting up preliminary secondary communication to coupling partner/s");
 
-    for (const auto &meshEntry : configData.meshes) {
-      const auto &meshInfo = meshEntry.second;
-      if (!meshInfo.provided) {
-        continue;
-      }
-
-      messages.push_back(std::string("Prepare partition for mesh ") + meshInfo.name);
-      messages.push_back(std::string("Gather mesh ") + meshInfo.name);
-      messages.push_back(std::string("Send global mesh ") + meshInfo.name);
+  for (const auto &meshEntry : configData.meshes) {
+    const auto &meshInfo = meshEntry.second;
+    if (!meshInfo.provided) {
+      continue;
     }
 
-    messages.push_back(formatCouplingState());
+    logPrecice("Prepare partition for mesh {}", meshInfo.name);
+    logPrecice("Gather mesh {}", meshInfo.name);
+    logPrecice("Send global mesh {}", meshInfo.name);
   }
 
-  return messages;
+  logPrecice(formatCouplingState());
 }
 
 // SAX callback handlers for config parsing
@@ -809,12 +758,10 @@ void impl::ParticipantImpl::parseConfig()
     if (configData.isImplicitCoupling) {
       // Only print warning if no convergence measure was found
       if (!configData.hasConvergenceMeasure) {
-        std::cout << precice::fmt::format(
-                         "{}WARNING: No convergence measures were defined for an implicit coupling scheme. "
-                         "It will always iterate the maximum amount iterations, which is {}. "
-                         "You may want to add a convergence measure in your <coupling-scheme:.../> in your configuration.",
-                         logPrefix(), configData.maxIterations)
-                  << std::endl;
+        logPrecice("WARNING: No convergence measures were defined for an implicit coupling scheme. "
+                   "It will always iterate the maximum amount iterations, which is {}. "
+                   "You may want to add a convergence measure in your <coupling-scheme:.../> in your configuration.",
+                   configData.maxIterations);
       }
     }
 
@@ -826,10 +773,9 @@ void impl::ParticipantImpl::parseConfig()
       constexpr int fallbackMaxTimeWindows = 100;
       configData.maxTimeWindows            = fallbackMaxTimeWindows;
       if (primary) {
-        std::cout << logPrefix()
-                  << "WARNING: The configuration defines neither max-time nor max-time-windows. "
-                     "The mock added max-time-windows="
-                  << fallbackMaxTimeWindows << " to prevent infinite execution." << std::endl;
+        logPrecice("WARNING: The configuration defines neither max-time nor max-time-windows. "
+                   "The mock added max-time-windows={} to prevent infinite execution.",
+                   fallbackMaxTimeWindows);
       }
     }
 
@@ -851,8 +797,8 @@ void impl::ParticipantImpl::parseConfig()
     throw;
   } catch (const std::exception &e) {
     throw precice::Error(precice::fmt::format(
-        "{}Warning: Could not parse configuration file '{}': {}. Using limited mock behavior.",
-        logPrefix(), config.string(), e.what()));
+        "Warning: Could not parse configuration file '{}': {}. Using limited mock behavior.",
+        config.string(), e.what()));
   }
 }
 
@@ -874,16 +820,6 @@ void impl::ParticipantImpl::onMockStartElement(void *ctx, const xmlChar *localna
     attrs[attrName]        = std::string(valueBegin, valueEnd - valueBegin);
   }
 
-  // Handle logging-mode at root level
-  if (elemName == "logging-mode") {
-    std::string modeStr = attrs["mode"];
-    if (modeStr == "precice") {
-      impl->mockConfig.loggingMode = LoggingMode::PrecICE;
-    } else if (modeStr == "mock") {
-      impl->mockConfig.loggingMode = LoggingMode::Mock;
-    }
-    return;
-  }
   // Handle max-iterations-override at root level
   if (elemName == "max-iterations-override") {
     std::string valueStr = attrs["value"];
@@ -1014,12 +950,12 @@ void impl::ParticipantImpl::onMockEndElement(void *ctx, const xmlChar *localname
         }
       }
       if ((impl->mockParseState.currentVector.empty() && impl->mockParseState.currentScalar == 1.0) || allOnes) {
-        std::cout << impl->logPrefix() << "WARNING: mock-config default uses mode 'scaled' but the multiplier is effectively 1 (no scaling)." << std::endl;
+        logPrecice("WARNING: mock-config default uses mode 'scaled' but the multiplier is effectively 1 (no scaling).");
       }
     }
     if (impl->mockConfig.defaultMode == DataMode::Buffer &&
         (impl->mockParseState.currentScalar != 1.0 || !impl->mockParseState.currentVector.empty())) {
-      std::cout << impl->logPrefix() << "WARNING: mock-config default uses mode 'buffer' but also specifies scalar/vector multipliers; multipliers are ignored for buffer mode." << std::endl;
+      logPrecice("WARNING: mock-config default uses mode 'buffer' but also specifies scalar/vector multipliers; multipliers are ignored for buffer mode.");
     }
     impl->mockParseState.inDefault = false;
   } else if (elemName == "mocked-data" && impl->mockParseState.inMockedData) {
@@ -1057,13 +993,13 @@ void impl::ParticipantImpl::onMockEndElement(void *ctx, const xmlChar *localname
           }
         }
         if ((config.vectorMultiplier.empty() && config.scalarMultiplier == 1.0) || allOnes) {
-          std::cout << impl->logPrefix() << "WARNING: mock-config for mesh '" << config.meshName << "' data '" << config.dataName
+          std::cout << "WARNING: mock-config for mesh '" << config.meshName << "' data '" << config.dataName
                     << "' uses mode 'scaled' but the multiplier is effectively 1 (no scaling)." << std::endl;
         }
       }
       if (config.mode == DataMode::Buffer &&
           (config.scalarMultiplier != 1.0 || !config.vectorMultiplier.empty())) {
-        std::cout << impl->logPrefix() << "WARNING: mock-config for mesh '" << config.meshName << "' data '" << config.dataName
+        std::cout << "WARNING: mock-config for mesh '" << config.meshName << "' data '" << config.dataName
                   << "' uses mode 'buffer' but also specifies scalar/vector multipliers; multipliers are ignored for buffer mode." << std::endl;
       }
       impl->mockConfig.dataConfigs[key] = config;
@@ -1089,8 +1025,8 @@ void impl::ParticipantImpl::parseMockConfig()
     applyMaxIterationsOverride();
   } catch (const std::exception &e) {
     throw precice::Error(precice::fmt::format(
-        "{}Warning: Could not parse mock configuration file: {}. Using default buffer mode.",
-        logPrefix(), e.what()));
+        "Warning: Could not parse mock configuration file: {}. Using default buffer mode.",
+        e.what()));
   }
 }
 
@@ -1118,9 +1054,8 @@ void impl::ParticipantImpl::applyMaxIterationsOverride()
 
   if (override > 0) {
     if (configData.configMaxIterations > 0 && override > configData.configMaxIterations) {
-      std::cerr << logPrefix() << "WARNING: max-iterations-override (" << override
-                << ") is higher than max-iterations from preCICE config ("
-                << configData.configMaxIterations << "). Using override value." << std::endl;
+      logPrecice("WARNING: max-iterations-override ({}) is higher than max-iterations from preCICE config ({}). Using override value.",
+                 override, configData.configMaxIterations);
     }
     configData.maxIterations = override;
   }
@@ -1393,10 +1328,7 @@ void Participant::initialize()
 
   // Print startup banner (only on rank 0) at the end of the setup block.
   if (_impl->primary) {
-    const std::string prefix = _impl->logPrefix();
-    for (const auto &message : _impl->buildInitializeLogMessages()) {
-      std::cout << prefix << message << std::endl;
-    }
+    _impl->logInitialize();
   }
 }
 
@@ -1464,11 +1396,6 @@ void Participant::advance(double computedTimeStepSize)
   // so the implicit-coupling flag has to be cleared here as well (it would otherwise
   // stay true throughout subcycled steps of the following window).
   _impl->runtimeState.iterationConverged = false;
-  auto printCouplingState                = [&]() {
-    if (_impl->primary && _impl->mockConfig.loggingMode == LoggingMode::PrecICE) {
-      std::cout << _impl->logPrefix() << _impl->formatCouplingState() << std::endl;
-    }
-  };
 
   auto handleTimeWindowCompletion = [&]() {
     _impl->runtimeState.timeWindowCompleted = true;
@@ -1536,18 +1463,16 @@ void Participant::advance(double computedTimeStepSize)
     }
   }
 
-  if (_impl->primary && _impl->mockConfig.loggingMode == LoggingMode::PrecICE) {
-    const std::string prefix = _impl->logPrefix();
-    if (_impl->runtimeState.timeWindowCompleted) {
-      std::cout << prefix << "Time window completed" << std::endl;
-    }
+  if (_impl->runtimeState.timeWindowCompleted) {
+    logPrecice("Time window completed");
+  }
 
-    if (!_impl->runtimeState.couplingOngoing) {
-      std::cout << prefix << "Reached end at: final time-window: " << _impl->runtimeState.currentStep << ", final time: "
-                << _impl->runtimeState.currentTime << std::endl;
-    } else {
-      printCouplingState();
-    }
+  if (!_impl->runtimeState.couplingOngoing) {
+    logPrecice("Reached end at: final time-window: {}, final time: {}",
+               _impl->runtimeState.currentStep,
+               _impl->runtimeState.currentTime);
+  } else {
+    logPrecice(_impl->formatCouplingState());
   }
 }
 
@@ -1560,12 +1485,7 @@ void Participant::finalize()
 
   // Print finalize message (only on rank 0)
   if (_impl->primary) {
-    const std::string prefix = _impl->logPrefix();
-    if (_impl->mockConfig.loggingMode == LoggingMode::PrecICE) {
-      std::cout << prefix << "Finalizing preCICE (mock)" << std::endl;
-    } else {
-      std::cout << prefix << "Finalized" << std::endl;
-    }
+    logPrecice("Finalized");
   }
 
   _impl->runtimeState.initialized     = false;
