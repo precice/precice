@@ -80,6 +80,29 @@ BOOST_AUTO_TEST_CASE(Parallel)
 }
 #endif
 
+// A received mesh has to come from an existing participant that provides it, otherwise the receivers wait forever
+PRECICE_TEST_SETUP(1_rank)
+BOOST_AUTO_TEST_CASE(ReceiveMeshFromUnknownParticipant)
+{
+  PRECICE_TEST();
+  BOOST_CHECK_EXCEPTION(
+      precice::tooling::checkConfiguration(
+          precice::testing::getPathToSources() + "/precice/tests/config-checker-receive-unknown-participant.xml", "", 1),
+      ::precice::Error,
+      precice::testing::errorContains(R"(Participant "B" receives mesh "MA" from the unknown participant "Typo".)"));
+}
+
+PRECICE_TEST_SETUP(1_rank)
+BOOST_AUTO_TEST_CASE(ReceiveMeshFromNonProvider)
+{
+  PRECICE_TEST();
+  BOOST_CHECK_EXCEPTION(
+      precice::tooling::checkConfiguration(
+          precice::testing::getPathToSources() + "/precice/tests/config-checker-receive-not-provided.xml", "", 1),
+      ::precice::Error,
+      precice::testing::errorContains(R"(Participant "B" receives mesh "MA" from participant "C", but "C" does not provide this mesh.)"));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 BOOST_AUTO_TEST_SUITE_END()
