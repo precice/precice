@@ -9,7 +9,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
-#include <random>
+#include <numeric>
 #include <set>
 #include <sstream>
 #include <string>
@@ -141,9 +141,6 @@ struct RuntimeState {
   double           currentTime = 0.0; // windowStartTime + windowTime
   // Direct-access configuration
   std::map<std::string, std::vector<double>> meshAccessRegions;
-  // Synthetic vertex coordinates handed out for direct-access meshes (whose
-  // vertices come from the partner, not from local setMeshVertices()).
-  std::map<std::string, std::vector<double>> directAccessCoords;
   // RNG seed
   uint32_t seed             = 0;
   bool     mockConfigExists = false;
@@ -154,12 +151,26 @@ struct RuntimeState {
   std::size_t activeProfilingSections = 0;
   // Mesh lock: meshes are locked after initialize(), unlocked per-mesh by resetMesh()
   std::set<std::string> lockedMeshes;
-  // Runtime containers
-  // Write buffers keyed by "mesh:data". Reads look up the exact key first, then fall
-  // back to the same data name on another mesh, then to the globally last-written data.
-  std::map<std::string, std::vector<double>> writeBuffers;
-  std::vector<double>                        lastWriteBuffer;
-  std::map<std::string, std::size_t>         meshVertexCounts;
+  // Mesh locations
+  std::map<std::string, std::vector<std::array<double, 3>>, std::less<>> meshVertices;
+
+  void checkVID(std::string_view caller, precice::string_view meshName, precice::VertexID vid)
+  {
+    auto lastValid = static_cast<int>(meshVertices[toStr(meshName)].size()) - 1;
+    if (vid < 0 || vid >= lastValid) {
+      throw precice::Error(precice::fmt::format("{} was called with an invalid vertex ID {}.", caller, vid));
+    }
+  }
+
+  void checkVIDs(std::string_view caller, precice::string_view meshName, precice::span<const precice::VertexID> vids)
+  {
+    auto lastValid = static_cast<int>(meshVertices[toStr(meshName)].size()) - 1;
+    for (std::size_t i = 0; i < vids.size(); ++i) {
+      if (vids[i] < 0 || vids[i] >= lastValid) {
+        throw precice::Error(precice::fmt::format("{} was called with an invalid vertex ID {}.", caller, vids[i]));
+      }
+    }
+  }
 };
 
 enum class DataMode {
@@ -284,12 +295,6 @@ public:
   // Time until the end of the current window (truncated by max-time), 0 once coupling
   // ended; mirrors BaseCouplingScheme::getNextTimeStepMaxSize.
   double nextTimeStepMaxSize() const;
-  // Fills values according to the data mode (random/buffer/scaled) configured for
-  // mesh:data in the mock config, resolving the source buffer via the exact
-  // "mesh:data" key, then the same data name on another mesh, then the globally
-  // last-written data. Shared by readData and mapAndReadData.
-  void fillReadValues(const std::string &meshName, const std::string &dataName,
-                      precice::span<double> values) const;
 
   // Helper method for XML parsing
   void parseXMLFile(const std::filesystem::path &filePath,
@@ -1113,113 +1118,6 @@ double impl::ParticipantImpl::nextTimeStepMaxSize() const
   return maxDt;
 }
 
-void impl::ParticipantImpl::fillReadValues(const std::string &meshName, const std::string &dataName,
-                                           precice::span<double> values) const
-{
-  const std::size_t n = values.size();
-
-  // Determine data mode from mock config
-  const std::string   key        = meshName + ":" + dataName;
-  DataMode            mode       = mockConfig.defaultMode;
-  double              scalarMult = mockConfig.defaultScalarMultiplier;
-  double              randLower  = mockConfig.defaultRandomLower;
-  double              randUpper  = mockConfig.defaultRandomUpper;
-  uint32_t            randSeed   = mockConfig.defaultRandomSeed;
-  std::vector<double> vectorMult = mockConfig.defaultVectorMultiplier;
-
-  auto mockIt = mockConfig.dataConfigs.find(key);
-  if (mockIt != mockConfig.dataConfigs.end()) {
-    mode       = mockIt->second.mode;
-    scalarMult = mockIt->second.scalarMultiplier;
-    randLower  = mockIt->second.randomLower;
-    randUpper  = mockIt->second.randomUpper;
-    randSeed   = mockIt->second.randomSeed;
-    vectorMult = mockIt->second.vectorMultiplier;
-  }
-
-  // Resolve the buffer to echo back: exact mesh:data buffer first, then the same
-  // data name written on another mesh, then the globally last-written data.
-  const std::vector<double> *sourceBuffer = nullptr;
-  {
-    auto bufIt = runtimeState.writeBuffers.find(key);
-    if (bufIt != runtimeState.writeBuffers.end() && !bufIt->second.empty()) {
-      sourceBuffer = &bufIt->second;
-    } else {
-      const std::string suffix = ":" + dataName;
-      for (const auto &entry : runtimeState.writeBuffers) {
-        if (entry.first.size() > suffix.size() &&
-            entry.first.compare(entry.first.size() - suffix.size(), suffix.size(), suffix) == 0 &&
-            !entry.second.empty()) {
-          sourceBuffer = &entry.second;
-          break;
-        }
-      }
-      if (sourceBuffer == nullptr && !runtimeState.lastWriteBuffer.empty()) {
-        sourceBuffer = &runtimeState.lastWriteBuffer;
-      }
-    }
-  }
-
-  // Apply the selected mode
-  switch (mode) {
-  case DataMode::Random: {
-    // Mode 1: Random data with configurable bounds and optional seed
-    if (!std::isfinite(randLower) || !std::isfinite(randUpper) || randUpper <= randLower) {
-      throw precice::Error(precice::fmt::format(
-          "Invalid random bounds for data '{}' on mesh '{}': upper={} must be greater than lower={} and both must be finite.",
-          dataName, meshName, randUpper, randLower));
-    }
-    // Use custom seed if provided (non-zero), otherwise use default seed
-    uint32_t                               effectiveSeed = (randSeed != 0) ? randSeed : (static_cast<uint32_t>(runtimeState.seed + static_cast<uint32_t>(runtimeState.currentStep)));
-    std::mt19937                           gen(effectiveSeed);
-    std::uniform_real_distribution<double> dist(randLower, randUpper);
-    for (std::size_t i = 0; i < n; ++i) {
-      values[i] = dist(gen);
-    }
-    break;
-  }
-
-  case DataMode::Buffer: {
-    // Mode 2: Return buffered write data (cyclic if shorter)
-    if (sourceBuffer != nullptr) {
-      const auto &buffer = *sourceBuffer;
-      for (std::size_t i = 0; i < n; ++i) {
-        values[i] = buffer[i % buffer.size()];
-      }
-    } else {
-      // No buffer available - return zeros
-      for (std::size_t i = 0; i < n; ++i) {
-        values[i] = 0.0;
-      }
-    }
-    break;
-  }
-
-  case DataMode::ScaledBuffer: {
-    // Mode 3: Return buffered write data with strict scaling (one multiplier per component/value)
-    if (sourceBuffer != nullptr) {
-      const auto &buffer = *sourceBuffer;
-      if (!vectorMult.empty()) {
-        for (std::size_t i = 0; i < n; ++i) {
-          values[i] = buffer[i % buffer.size()] * vectorMult[i % vectorMult.size()];
-        }
-      } else {
-        // Scalar multiplication
-        for (std::size_t i = 0; i < n; ++i) {
-          values[i] = buffer[i % buffer.size()] * scalarMult;
-        }
-      }
-    } else {
-      // No buffer available - return zeros
-      for (std::size_t i = 0; i < n; ++i) {
-        values[i] = 0.0;
-      }
-    }
-    break;
-  }
-  }
-}
-
 // Participant constructors / destructor
 
 Participant::Participant(
@@ -1288,9 +1186,9 @@ void Participant::initialize()
     }
 
     std::size_t count = 0;
-    auto        it    = _impl->runtimeState.meshVertexCounts.find(meshInfo.name);
-    if (it != _impl->runtimeState.meshVertexCounts.end()) {
-      count = it->second;
+    auto        it    = _impl->runtimeState.meshVertices.find(meshInfo.name);
+    if (it != _impl->runtimeState.meshVertices.end()) {
+      count = it->second.size();
     }
     if (count == 0) {
       throw precice::Error(precice::fmt::format(
@@ -1644,7 +1542,7 @@ void Participant::resetMesh(::precice::string_view meshName)
   std::string meshNameStr = toStr(meshName);
   _impl->requireMeshUsed(meshNameStr);
   _impl->runtimeState.lockedMeshes.erase(meshNameStr);
-  _impl->runtimeState.meshVertexCounts[meshNameStr] = 0;
+  _impl->runtimeState.meshVertices[meshNameStr] = {};
 }
 
 VertexID Participant::setMeshVertex(
@@ -1664,9 +1562,14 @@ VertexID Participant::setMeshVertex(
   if (position.size() != static_cast<std::size_t>(expectedDims)) {
     throw precice::Error(precice::fmt::format("setMeshVertex() was called with {} coordinates, but expects {} coordinates for this mesh.", position.size(), expectedDims));
   }
-  auto &count = _impl->runtimeState.meshVertexCounts[meshNameStr];
-  ++count;
-  return VertexID(count - 1);
+
+  if (expectedDims == 2) {
+    _impl->runtimeState.meshVertices[meshNameStr].push_back({position[0], position[1], 0.0});
+  } else {
+    _impl->runtimeState.meshVertices[meshNameStr].push_back({position[0], position[1], position[2]});
+  }
+
+  return VertexID(_impl->runtimeState.meshVertices[meshNameStr].size() - 1);
 }
 
 int Participant::getMeshVertexSize(::precice::string_view meshName) const
@@ -1681,9 +1584,9 @@ int Participant::getMeshVertexSize(::precice::string_view meshName) const
         "initialize() has to be called before accessing data of the received mesh \"{}\" on participant \"{}\".",
         meshNameStr, _impl->participantName));
   }
-  auto it = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  if (it != _impl->runtimeState.meshVertexCounts.end()) {
-    return static_cast<int>(it->second);
+  auto it = _impl->runtimeState.meshVertices.find(meshNameStr);
+  if (it != _impl->runtimeState.meshVertices.end()) {
+    return static_cast<int>(it->second.size());
   }
   // A used mesh with no vertices set yet returns 0, mirroring real preCICE's
   // mesh->nVertices(). Unknown/unused meshes were already rejected by
@@ -1710,11 +1613,18 @@ void Participant::setMeshVertices(
   if (coordinates.size() != ids.size() * expectedDims) {
     throw precice::Error(precice::fmt::format("setMeshVertices() was called with {} vertices and {} coordinates ({}D), but needs {} coordinates ({} x {}).", ids.size(), coordinates.size(), expectedDims, ids.size() * expectedDims, ids.size(), expectedDims));
   }
-  auto &count = _impl->runtimeState.meshVertexCounts[meshNameStr];
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    ids[i] = VertexID(count + i);
+
+  // fill vertex ids
+  std::iota(ids.begin(), ids.end(), _impl->runtimeState.meshVertices[meshNameStr].size());
+
+  // store coordinates
+  for (size_t idx = 0; idx < coordinates.size(); idx += expectedDims) {
+    if (expectedDims == 2) {
+      _impl->runtimeState.meshVertices[meshNameStr].push_back({coordinates[idx], coordinates[idx + 1], 0.0});
+    } else {
+      _impl->runtimeState.meshVertices[meshNameStr].push_back({coordinates[idx], coordinates[idx + 1], coordinates[idx + 2]});
+    }
   }
-  count += ids.size();
 }
 
 void Participant::setMeshEdge(
@@ -1734,14 +1644,8 @@ void Participant::setMeshEdge(
   if (!_impl->configData.meshes.at(meshNameStr).requiresConnectivity) {
     return;
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  if (first < 0 || first >= count) {
-    throw precice::Error(precice::fmt::format("setMeshEdge() was called with an invalid vertex ID {}.", first));
-  }
-  if (second < 0 || second >= count) {
-    throw precice::Error(precice::fmt::format("setMeshEdge() was called with an invalid vertex ID {}.", second));
-  }
+  _impl->runtimeState.checkVID("setMeshEdge()", meshNameStr, first);
+  _impl->runtimeState.checkVID("setMeshEdge()", meshNameStr, second);
   // no-op
 }
 
@@ -1766,13 +1670,7 @@ void Participant::setMeshEdges(
   if (ids.size() % 2 != 0) {
     throw precice::Error(precice::fmt::format("setMeshEdges() was called with {} vertices, but needs an even number of vertices (2 per edge).", ids.size()));
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    if (ids[i] < 0 || ids[i] >= count) {
-      throw precice::Error(precice::fmt::format("setMeshEdges() was called with an invalid vertex ID {} at index {}.", ids[i], i));
-    }
-  }
+  _impl->runtimeState.checkVIDs("setMeshEdges()", meshNameStr, ids);
   // no-op
 }
 
@@ -1794,20 +1692,9 @@ void Participant::setMeshTriangle(
   if (!_impl->configData.meshes.at(meshNameStr).requiresConnectivity) {
     return;
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  if (first < 0 || first >= count) {
-    throw precice::Error(precice::fmt::format("setMeshTriangle() was called with an invalid vertex ID {}.", first));
-  }
-  if (second < 0 || second >= count) {
-    throw precice::Error(precice::fmt::format("setMeshTriangle() was called with an invalid vertex ID {}.", second));
-  }
-  if (third < 0 || third >= count) {
-    throw precice::Error(precice::fmt::format("setMeshTriangle() was called with an invalid vertex ID {}.", third));
-  }
-  if (first == second || first == third || second == third) {
-    throw precice::Error(precice::fmt::format("setMeshTriangle() was called with repeated Vertex IDs ({}, {}, {}).", first, second, third));
-  }
+  _impl->runtimeState.checkVID("setMeshTriangle()", meshNameStr, first);
+  _impl->runtimeState.checkVID("setMeshTriangle()", meshNameStr, second);
+  _impl->runtimeState.checkVID("setMeshTriangle()", meshNameStr, third);
   // no-op
 }
 
@@ -1830,13 +1717,7 @@ void Participant::setMeshTriangles(
   if (ids.size() % 3 != 0) {
     throw precice::Error(precice::fmt::format("setMeshTriangles() was called with {} vertices, but needs a number of vertices divisible by 3 (3 per triangle).", ids.size()));
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    if (ids[i] < 0 || ids[i] >= count) {
-      throw precice::Error(precice::fmt::format("setMeshTriangles() was called with an invalid vertex ID {} at index {}.", ids[i], i));
-    }
-  }
+  _impl->runtimeState.checkVIDs("setMeshTriangles()", meshNameStr, ids);
   // no-op
 }
 
@@ -1859,23 +1740,10 @@ void Participant::setMeshQuad(
   if (!_impl->configData.meshes.at(meshNameStr).requiresConnectivity) {
     return;
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  if (first < 0 || first >= count) {
-    throw precice::Error(precice::fmt::format("setMeshQuad() was called with an invalid vertex ID {}.", first));
-  }
-  if (second < 0 || second >= count) {
-    throw precice::Error(precice::fmt::format("setMeshQuad() was called with an invalid vertex ID {}.", second));
-  }
-  if (third < 0 || third >= count) {
-    throw precice::Error(precice::fmt::format("setMeshQuad() was called with an invalid vertex ID {}.", third));
-  }
-  if (fourth < 0 || fourth >= count) {
-    throw precice::Error(precice::fmt::format("setMeshQuad() was called with an invalid vertex ID {}.", fourth));
-  }
-  if (first == second || first == third || first == fourth || second == third || second == fourth || third == fourth) {
-    throw precice::Error("The four vertex ID's are not unique. Please check that the vertices that form the quad are correct.");
-  }
+  _impl->runtimeState.checkVID("setMeshQuad()", meshNameStr, first);
+  _impl->runtimeState.checkVID("setMeshQuad()", meshNameStr, second);
+  _impl->runtimeState.checkVID("setMeshQuad()", meshNameStr, third);
+  _impl->runtimeState.checkVID("setMeshQuad()", meshNameStr, fourth);
   // no-op
 }
 
@@ -1898,13 +1766,7 @@ void Participant::setMeshQuads(
   if (ids.size() % 4 != 0) {
     throw precice::Error(precice::fmt::format("setMeshQuads() was called with {} vertices, but needs a number of vertices divisible by 4 (4 per quad).", ids.size()));
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    if (ids[i] < 0 || ids[i] >= count) {
-      throw precice::Error(precice::fmt::format("setMeshQuads() was called with an invalid vertex ID {} at index {}.", ids[i], i));
-    }
-  }
+  _impl->runtimeState.checkVIDs("setMeshQuads()", meshNameStr, ids);
   for (std::size_t i = 0; i < ids.size() / 4; ++i) {
     auto a = ids[4 * i], b = ids[4 * i + 1], c = ids[4 * i + 2], d = ids[4 * i + 3];
     if (a == b || a == c || a == d || b == c || b == d || c == d) {
@@ -1938,23 +1800,10 @@ void Participant::setMeshTetrahedron(
   if (!meshInfo.requiresConnectivity) {
     return;
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  if (first < 0 || first >= count) {
-    throw precice::Error(precice::fmt::format("setMeshTetrahedron() was called with an invalid vertex ID {}.", first));
-  }
-  if (second < 0 || second >= count) {
-    throw precice::Error(precice::fmt::format("setMeshTetrahedron() was called with an invalid vertex ID {}.", second));
-  }
-  if (third < 0 || third >= count) {
-    throw precice::Error(precice::fmt::format("setMeshTetrahedron() was called with an invalid vertex ID {}.", third));
-  }
-  if (fourth < 0 || fourth >= count) {
-    throw precice::Error(precice::fmt::format("setMeshTetrahedron() was called with an invalid vertex ID {}.", fourth));
-  }
-  if (first == second || first == third || first == fourth || second == third || second == fourth || third == fourth) {
-    throw precice::Error(precice::fmt::format("setMeshTetrahedron() was called with vertices [{}, {}, {}, {}], but some vertices are equal.", first, second, third, fourth));
-  }
+  _impl->runtimeState.checkVID("setMeshTetrahedron()", meshNameStr, first);
+  _impl->runtimeState.checkVID("setMeshTetrahedron()", meshNameStr, second);
+  _impl->runtimeState.checkVID("setMeshTetrahedron()", meshNameStr, third);
+  _impl->runtimeState.checkVID("setMeshTetrahedron()", meshNameStr, fourth);
   // no-op
 }
 
@@ -1982,13 +1831,7 @@ void Participant::setMeshTetrahedra(
   if (ids.size() % 4 != 0) {
     throw precice::Error(precice::fmt::format("setMeshTetrahedra() was called with {} vertices, but needs a number of vertices divisible by 4 (4 per tetrahedron).", ids.size()));
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    if (ids[i] < 0 || ids[i] >= count) {
-      throw precice::Error(precice::fmt::format("setMeshTetrahedra() was called with an invalid vertex ID {} at index {}.", ids[i], i));
-    }
-  }
+  _impl->runtimeState.checkVIDs("setMeshTetrahedra()", meshNameStr, ids);
   // no-op
 }
 
@@ -2065,17 +1908,7 @@ void Participant::writeData(
     return;
   }
 
-  // Validate vertex IDs
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    if (ids[i] < 0 || ids[i] >= count) {
-      throw precice::Error(precice::fmt::format(
-          "Cannot write data \"{}\" to mesh \"{}\" due to invalid Vertex ID at vertices[{}]. "
-          "Please make sure you only use the results from calls to setMeshVertex/Vertices().",
-          dataNameStr, meshNameStr, i));
-    }
-  }
+  _impl->runtimeState.checkVIDs("writeData()", meshNameStr, ids);
 
   // Validate data values (no NaN or Inf). Real preCICE only performs this check in debug
   // builds (PRECICE_VALIDATE_DATA is a no-op under NDEBUG), so we mirror that to avoid being
@@ -2085,11 +1918,6 @@ void Participant::writeData(
     throw precice::Error("One of the given data values is either plus or minus infinity or NaN.");
   }
 #endif
-
-  // Store written data per mesh:data pair; also keep the globally last-written
-  // data as a fallback for reads of data that is never written by this participant.
-  _impl->runtimeState.writeBuffers[meshNameStr + ":" + dataNameStr].assign(values.begin(), values.end());
-  _impl->runtimeState.lastWriteBuffer.assign(values.begin(), values.end());
 }
 
 void Participant::readData(
@@ -2174,23 +2002,16 @@ void Participant::readData(
     return;
   }
 
-  // Validate vertex IDs
-  {
-    auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-    auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-    for (std::size_t i = 0; i < ids.size(); ++i) {
-      if (ids[i] < 0 || ids[i] >= count) {
-        throw precice::Error(precice::fmt::format(
-            "Cannot read data \"{}\" from mesh \"{}\" due to invalid Vertex ID at vertices[{}]. "
-            "Please make sure you only use the results from calls to setMeshVertex/Vertices().",
-            dataNameStr, meshNameStr, i));
-      }
-    }
-  }
+  _impl->runtimeState.checkVIDs("readData()", meshNameStr, ids);
 
-  // Like real preCICE, the read size is validated only against ids.size() * dataDims
-  // (checked above); there is no cross-check against a previous write size.
-  _impl->fillReadValues(meshNameStr, dataNameStr, values);
+  // generate write data from defined positions
+  const std::string key    = precice::fmt::format("{}:{}", meshNameStr, dataNameStr);
+  auto              mockIt = _impl->mockConfig.dataConfigs.find(key);
+  if (mockIt == _impl->mockConfig.dataConfigs.end()) {
+    std::fill(values.begin(), values.end(), 0.0);
+  } else {
+    // FIXME evaluate expression
+  }
 }
 
 // Just-in-time mapping (experimental)
@@ -2266,10 +2087,6 @@ void Participant::writeAndMapData(
   if (values.empty()) {
     return;
   }
-
-  // Store written data like writeData does.
-  _impl->runtimeState.writeBuffers[meshNameStr + ":" + dataNameStr].assign(values.begin(), values.end());
-  _impl->runtimeState.lastWriteBuffer.assign(values.begin(), values.end());
 }
 
 void Participant::mapAndReadData(
@@ -2343,9 +2160,14 @@ void Participant::mapAndReadData(
         dataDims, nVertices, values.size(), expectedValues, dataDims, nVertices));
   }
 
-  // The cyclic echo in fillReadValues handles any size difference between the
-  // coordinates queried here and whatever was last written.
-  _impl->fillReadValues(meshNameStr, dataNameStr, values);
+  // generate JIT write data from positions
+  const std::string key    = fmt::format("{}:{}", meshNameStr, dataNameStr);
+  auto              mockIt = _impl->mockConfig.dataConfigs.find(key);
+  if (mockIt == _impl->mockConfig.dataConfigs.end()) {
+    std::fill(values.begin(), values.end(), 0.0);
+  } else {
+    // FIXME evaluate expression
+  }
 }
 
 // Direct access
@@ -2420,15 +2242,17 @@ void Participant::setMeshAccessRegion(
   for (std::size_t v = 0; v < kSyntheticVertices; ++v) {
     const double raw = (kSyntheticVertices == 1) ? 0.5 : static_cast<double>(v) / (kSyntheticVertices - 1);
     const double t   = kMargin + raw * (1.0 - 2.0 * kMargin);
+
+    std::array<double, 3> coord{0.0, 0.0, 0.0};
+
     for (int d = 0; d < meshDimensions; ++d) {
       const double lo   = boundingBox[2 * d];
       const double hi   = boundingBox[2 * d + 1];
       const double frac = (d == widestDim) ? t : 0.5; // spread along widest, center the rest
-      coords.push_back(lo + frac * (hi - lo));
+      coord[d]          = (lo + frac * (hi - lo));
     }
+    _impl->runtimeState.meshVertices[meshNameStr].push_back(coord);
   }
-  _impl->runtimeState.directAccessCoords[meshNameStr] = std::move(coords);
-  _impl->runtimeState.meshVertexCounts[meshNameStr]   = kSyntheticVertices;
 }
 
 void Participant::getMeshVertexIDsAndCoordinates(
@@ -2465,14 +2289,17 @@ void Participant::getMeshVertexIDsAndCoordinates(
     throw precice::Error(precice::fmt::format("getMeshVertexIDsAndCoordinates() was called with {} vertex IDs, but the mesh contains {} vertices.", ids.size(), vertexCount));
   }
 
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    ids[i] = static_cast<VertexID>(i);
+  if (ids.empty()) {
+    return;
   }
-  auto coordIt = _impl->runtimeState.directAccessCoords.find(meshNameStr);
-  if (coordIt != _impl->runtimeState.directAccessCoords.end() && coordIt->second.size() == coordinates.size()) {
-    std::copy(coordIt->second.begin(), coordIt->second.end(), coordinates.begin());
-  } else {
-    std::fill(coordinates.begin(), coordinates.end(), 0.0);
+
+  // fill vertex ids
+  std::iota(ids.begin(), ids.end(), 0);
+
+  // copy coordinates
+  auto &coords = _impl->runtimeState.meshVertices[meshNameStr];
+  for (size_t vidx = 0; vidx < ids.size(); ++vidx) {
+    std::copy_n(coords[vidx].data(), meshDimensions, &coordinates[vidx * meshDimensions]);
   }
 }
 
@@ -2546,6 +2373,7 @@ void Participant::writeGradientData(
         "writeGradientData() was called with {} vertices and {} gradient values, but needs {} values ({} x {} x {}).",
         ids.size(), gradients.size(), ids.size() * expectedArity, ids.size(), meshDimensions, dataDimensions));
   }
+  _impl->runtimeState.checkVIDs("writeGradientData()", meshName, ids);
   // no-op
 }
 
