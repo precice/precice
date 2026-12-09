@@ -132,65 +132,16 @@ Use your standard, valid preCICE configuration file — the mock needs no dedica
 
 The mock behavior can be adjusted with an optional file `precice-mock-config.xml`, placed in the same directory as the preCICE configuration file. An example is available in the preCICE repository: [precice-mock-config.xml](https://github.com/precice/precice/blob/develop/extras/mock/precice-mock-config.xml).
 
-#### Data exchange modes
+#### Data generation
 
-The mock participant supports three modes for `readData()` operations. The just-in-time mapping API participates in the same machinery: `mapAndReadData()` follows the same modes as `readData()`, and `writeAndMapData()` fills the same per mesh/data buffers as `writeData()` (but is exempt from the read-size check, since just-in-time calls may use a different vertex count on every call).
+The mock generates 0 data by default, but custom expressions can be provided to generate the data on read.
 
-**1. Buffer mode (default)**: Returns the data previously written via `writeData()`. This is the default if no mock-config is provided.
-
-Buffers are kept per mesh/data pair. A read looks up the buffer for the same mesh and data first, then falls back to the same data name written on another mesh, then to the last written data of any kind (values repeat cyclically if the buffer is shorter than the read).
-
-```xml
-<mocked-data mesh="MeshName" data="DataName" mode="buffer" />
-```
-
-**2. Random mode**: Returns random seeded data (useful for testing error handling). Optional bounds and seed can be specified with nested elements (bounds defaults: 0.0 to 1.0, seed defaults to rank-based).
+Available variables are coordinates of the read location `x`,`y`,`z`, time of read `t`, current time window `w`, current iteration in the current time window `i`.
+Available functions are `log`, `sqrt`, `pow(a,b)`, `cos`, `sin`.
 
 ```xml
-<mocked-data mesh="MeshName" data="DataName" mode="random">
-  <bounds lower="-1.0" upper="1.0" />
-  <seed value="42" />
-</mocked-data>
+<mocked-data mesh="MeshName" data="DataName" expression="t * (x+y+z) + w + 0.1 / i" />
 ```
-
-**3. Scaled buffer mode**: Returns the buffered write data multiplied by a scalar or element-wise by a vector.
-
-Scalar multiplication:
-
-```xml
-<mocked-data mesh="MeshName" data="DataName" mode="scaled">
-  <scalar-multiplier value="2.0" />
-</mocked-data>
-```
-
-Element-wise vector multiplication:
-
-```xml
-<mocked-data mesh="MeshName" data="DataName" mode="scaled">
-  <vector-multiplier values="1.0;2.0;3.0" />
-</mocked-data>
-```
-
-The vector multiplier is applied cyclically when it is shorter than the data arity, so you can provide one value per component or a shorter repeating pattern.
-
-A global default mode and multipliers can be set for all data items not explicitly configured:
-
-```xml
-<mock-config>
-  <!-- Set default mode for all unconfigured data -->
-  <mocked-data-default mode="scaled">
-    <scalar-multiplier value="1.5" />
-  </mocked-data-default>
-
-  <!-- Specific configs override the global default -->
-  <mocked-data mesh="MeshOne" data="SpecialData" mode="random">
-    <bounds lower="0.0" upper="5.0" />
-    <seed value="123" />
-  </mocked-data>
-</mock-config>
-```
-
-In this example, `SpecialData` uses random mode with custom bounds and seed, while all other data items use scaled mode with multiplier 1.5. If no `<mocked-data-default>` is specified, the global default is buffer mode.
 
 #### Iteration override
 
