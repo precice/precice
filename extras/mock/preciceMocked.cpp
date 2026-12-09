@@ -158,18 +158,20 @@ struct RuntimeState {
 
   void checkVID(std::string_view caller, precice::string_view meshName, precice::VertexID vid) const
   {
-    auto size = static_cast<int>(meshVertices.at(toStr(meshName)).size());
+    auto name = toStr(meshName);
+    auto size = static_cast<int>(meshVertices.at(name).size());
     if (vid < 0 || vid >= size) {
-      throw precice::Error(precice::fmt::format("{} was called with an invalid vertex ID {}.", caller, vid));
+      throw precice::Error(precice::fmt::format("{} was called for mesh {} with an invalid vertex ID {}.", caller, name, vid));
     }
   }
 
   void checkVIDs(std::string_view caller, precice::string_view meshName, precice::span<const precice::VertexID> vids) const
   {
-    auto size = static_cast<int>(meshVertices.at(toStr(meshName)).size());
+    auto name = toStr(meshName);
+    auto size = static_cast<int>(meshVertices.at(name).size());
     for (std::size_t i = 0; i < vids.size(); ++i) {
       if (vids[i] < 0 || vids[i] >= size) {
-        throw precice::Error(precice::fmt::format("{} was called with an invalid vertex ID {}.", caller, vids[i]));
+        throw precice::Error(precice::fmt::format("{} was called for mesh {} with an invalid vertex ID {}.", caller, name, vids[i]));
       }
     }
   }
