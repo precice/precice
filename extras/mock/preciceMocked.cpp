@@ -154,50 +154,45 @@ struct RuntimeState {
   // Mesh locations
   std::map<std::string, std::vector<std::array<double, 3>>, std::less<>> meshVertices;
 
-  void checkVID(std::string_view caller, precice::string_view meshName, precice::VertexID vid)
+  void checkVID(std::string_view caller, precice::string_view meshName, precice::VertexID vid) const
   {
-    auto lastValid = static_cast<int>(meshVertices[toStr(meshName)].size()) - 1;
-    if (vid < 0 || vid >= lastValid) {
+    auto size = static_cast<int>(meshVertices.at(toStr(meshName)).size());
+    if (vid < 0 || vid >= size) {
       throw precice::Error(precice::fmt::format("{} was called with an invalid vertex ID {}.", caller, vid));
     }
   }
 
-  void checkVIDs(std::string_view caller, precice::string_view meshName, precice::span<const precice::VertexID> vids)
+  void checkVIDs(std::string_view caller, precice::string_view meshName, precice::span<const precice::VertexID> vids) const
   {
-    auto lastValid = static_cast<int>(meshVertices[toStr(meshName)].size()) - 1;
+    auto size = static_cast<int>(meshVertices.at(toStr(meshName)).size());
     for (std::size_t i = 0; i < vids.size(); ++i) {
-      if (vids[i] < 0 || vids[i] >= lastValid) {
+      if (vids[i] < 0 || vids[i] >= size) {
         throw precice::Error(precice::fmt::format("{} was called with an invalid vertex ID {}.", caller, vids[i]));
       }
     }
   }
 };
 
-enum class DataMode {
-  Random,      // Mode 1: Random data
-  Buffer,      // Mode 2: Return written data buffer (default)
-  ScaledBuffer // Mode 3: Return written data buffer scaled/multiplied
-};
-
 struct MockDataConfig {
-  std::string         dataName;
-  std::string         meshName;
-  DataMode            mode             = DataMode::Buffer; // Default to buffer mode
-  double              scalarMultiplier = 1.0;
-  double              randomLower      = 0.0;
-  double              randomUpper      = 1.0;
-  uint32_t            randomSeed       = 0; // 0 means use default seed from rank
-  std::vector<double> vectorMultiplier;     // Empty means use scalar
+  std::string dataName;
+  std::string meshName;
+  std::string expression;
 };
 
 struct MockConfig {
-  std::map<std::string, MockDataConfig> dataConfigs; // Key: "meshName:dataName"
-  DataMode                              defaultMode             = DataMode::Buffer;
-  double                                defaultScalarMultiplier = 1.0;
-  double                                defaultRandomLower      = 0.0;
-  double                                defaultRandomUpper      = 1.0;
-  uint32_t                              defaultRandomSeed       = 0; // 0 means use default seed from rank
-  std::vector<double>                   defaultVectorMultiplier;     // Empty means use scalar
+  std::vector<MockDataConfig> dataConfigs;
+
+  MockDataConfig *findDataConfig(precice::string_view mesh, precice::string_view data)
+  {
+    auto meshStr = toStr(mesh);
+    auto dataStr = toStr(data);
+    for (auto &config : dataConfigs) {
+      if (config.meshName == meshStr && config.dataName == dataStr) {
+        return &config;
+      }
+    }
+    return nullptr;
+  }
 };
 
 enum class DataType { Scalar = 1,
@@ -266,20 +261,6 @@ public:
     std::vector<ExchangeInfo> exchanges;
   } schemeParseState;
 
-  // SAX parsing state for mock config
-  struct MockParseState {
-    bool                inMockedData = false;
-    bool                inDefault    = false;
-    std::string         currentMesh;
-    std::string         currentData;
-    DataMode            currentMode        = DataMode::Buffer;
-    double              currentScalar      = 1.0;
-    double              currentRandomLower = 0.0;
-    double              currentRandomUpper = 1.0;
-    uint32_t            currentRandomSeed  = 0;
-    std::vector<double> currentVector;
-  } mockParseState;
-
   // Configuration parsing methods
   void        parseConfig();
   void        parseMockConfig();
@@ -309,7 +290,6 @@ public:
   static void onMockStartElement(void *ctx, const xmlChar *localname, const xmlChar *prefix,
                                  const xmlChar *URI, int nb_namespaces, const xmlChar **namespaces,
                                  int nb_attributes, int nb_defaulted, const xmlChar **attributes);
-  static void onMockEndElement(void *ctx, const xmlChar *localname, const xmlChar *prefix, const xmlChar *URI);
 };
 
 } // namespace impl
@@ -835,181 +815,12 @@ void impl::ParticipantImpl::onMockStartElement(void *ctx, const xmlChar *localna
         impl->configData.maxIterationsOverrideSpecified = true;
       }
     }
-  } else if (elemName == "mocked-data-default") {
-    impl->mockParseState.inDefault = true;
-    std::string modeStr            = attrs["mode"];
-    if (modeStr == "random") {
-      impl->mockConfig.defaultMode = DataMode::Random;
-    } else if (modeStr == "scaled") {
-      impl->mockConfig.defaultMode = DataMode::ScaledBuffer;
-    } else {
-      impl->mockConfig.defaultMode = DataMode::Buffer;
-    }
-    impl->mockParseState.currentScalar = 1.0;
-    impl->mockParseState.currentVector.clear();
-    impl->mockParseState.currentRandomLower = impl->mockConfig.defaultRandomLower;
-    impl->mockParseState.currentRandomUpper = impl->mockConfig.defaultRandomUpper;
-    impl->mockParseState.currentRandomSeed  = impl->mockConfig.defaultRandomSeed;
-
-    std::string lowerStr = attrs["lower"];
-    std::string upperStr = attrs["upper"];
-    if (!lowerStr.empty()) {
-      impl->mockParseState.currentRandomLower = std::stod(lowerStr);
-    }
-    if (!upperStr.empty()) {
-      impl->mockParseState.currentRandomUpper = std::stod(upperStr);
-    }
   } else if (elemName == "mocked-data") {
-    impl->mockParseState.inMockedData = true;
-    impl->mockParseState.currentMesh  = attrs["mesh"];
-    impl->mockParseState.currentData  = attrs["data"];
-    std::string modeStr               = attrs["mode"];
-    if (modeStr == "random") {
-      impl->mockParseState.currentMode = DataMode::Random;
-    } else if (modeStr == "scaled") {
-      impl->mockParseState.currentMode = DataMode::ScaledBuffer;
-    } else {
-      impl->mockParseState.currentMode = DataMode::Buffer;
-    }
-    impl->mockParseState.currentScalar = 1.0;
-    impl->mockParseState.currentVector.clear();
-    impl->mockParseState.currentRandomLower = impl->mockConfig.defaultRandomLower;
-    impl->mockParseState.currentRandomUpper = impl->mockConfig.defaultRandomUpper;
-    impl->mockParseState.currentRandomSeed  = impl->mockConfig.defaultRandomSeed;
-
-    std::string lowerStr = attrs["lower"];
-    std::string upperStr = attrs["upper"];
-    if (!lowerStr.empty()) {
-      impl->mockParseState.currentRandomLower = std::stod(lowerStr);
-    }
-    if (!upperStr.empty()) {
-      impl->mockParseState.currentRandomUpper = std::stod(upperStr);
-    }
-  } else if (impl->mockParseState.inMockedData || impl->mockParseState.inDefault) {
-    if (elemName == "scalar-multiplier") {
-      std::string valueStr = attrs["value"];
-      if (!valueStr.empty()) {
-        impl->mockParseState.currentScalar = std::stod(valueStr);
-      }
-    } else if (elemName == "vector-multiplier") {
-      std::string valuesStr = attrs["values"];
-      if (!valuesStr.empty()) {
-        size_t pos = 0;
-        while (pos < valuesStr.length()) {
-          size_t nextSemi = valuesStr.find(';', pos);
-          if (nextSemi == std::string::npos)
-            nextSemi = valuesStr.length();
-          std::string valStr = valuesStr.substr(pos, nextSemi - pos);
-          if (!valStr.empty())
-            impl->mockParseState.currentVector.push_back(std::stod(valStr));
-          pos = nextSemi + 1;
-        }
-      }
-    } else if (elemName == "bounds") {
-      std::string lowerStr = attrs["lower"];
-      std::string upperStr = attrs["upper"];
-      if (!lowerStr.empty()) {
-        impl->mockParseState.currentRandomLower = std::stod(lowerStr);
-      }
-      if (!upperStr.empty()) {
-        impl->mockParseState.currentRandomUpper = std::stod(upperStr);
-      }
-    } else if (elemName == "seed") {
-      std::string seedStr = attrs["value"];
-      if (!seedStr.empty()) {
-        impl->mockParseState.currentRandomSeed = static_cast<uint32_t>(std::stoul(seedStr));
-      }
-    }
-  }
-}
-
-void impl::ParticipantImpl::onMockEndElement(void *ctx, const xmlChar *localname, const xmlChar *prefix, const xmlChar *URI)
-{
-  auto       *impl = static_cast<impl::ParticipantImpl *>(ctx);
-  std::string elemName(reinterpret_cast<const char *>(localname));
-  if (elemName == "mocked-data-default" && impl->mockParseState.inDefault) {
-    // Apply default multipliers
-    impl->mockConfig.defaultScalarMultiplier = impl->mockParseState.currentScalar;
-    impl->mockConfig.defaultVectorMultiplier = impl->mockParseState.currentVector;
-    impl->mockConfig.defaultRandomLower      = impl->mockParseState.currentRandomLower;
-    impl->mockConfig.defaultRandomUpper      = impl->mockParseState.currentRandomUpper;
-    impl->mockConfig.defaultRandomSeed       = impl->mockParseState.currentRandomSeed;
-    if (impl->mockConfig.defaultMode == DataMode::Random) {
-      if (!std::isfinite(impl->mockConfig.defaultRandomLower) || !std::isfinite(impl->mockConfig.defaultRandomUpper)) {
-        throw precice::Error("mock-config default random bounds must be finite.");
-      }
-      if (impl->mockConfig.defaultRandomUpper <= impl->mockConfig.defaultRandomLower) {
-        throw precice::Error(precice::fmt::format(
-            "mock-config default random bounds are invalid: upper={} must be greater than lower={}.",
-            impl->mockConfig.defaultRandomUpper, impl->mockConfig.defaultRandomLower));
-      }
-    }
-    if (impl->mockConfig.defaultMode == DataMode::ScaledBuffer) {
-      bool allOnes = !impl->mockParseState.currentVector.empty();
-      if (allOnes) {
-        for (double v : impl->mockParseState.currentVector) {
-          if (v != 1.0) {
-            allOnes = false;
-            break;
-          }
-        }
-      }
-      if ((impl->mockParseState.currentVector.empty() && impl->mockParseState.currentScalar == 1.0) || allOnes) {
-        logPrecice("WARNING: mock-config default uses mode 'scaled' but the multiplier is effectively 1 (no scaling).");
-      }
-    }
-    if (impl->mockConfig.defaultMode == DataMode::Buffer &&
-        (impl->mockParseState.currentScalar != 1.0 || !impl->mockParseState.currentVector.empty())) {
-      logPrecice("WARNING: mock-config default uses mode 'buffer' but also specifies scalar/vector multipliers; multipliers are ignored for buffer mode.");
-    }
-    impl->mockParseState.inDefault = false;
-  } else if (elemName == "mocked-data" && impl->mockParseState.inMockedData) {
-    if (!impl->mockParseState.currentMesh.empty() && !impl->mockParseState.currentData.empty()) {
-      std::string    key = impl->mockParseState.currentMesh + ":" + impl->mockParseState.currentData;
-      MockDataConfig config;
-      config.meshName         = impl->mockParseState.currentMesh;
-      config.dataName         = impl->mockParseState.currentData;
-      config.mode             = impl->mockParseState.currentMode;
-      config.scalarMultiplier = impl->mockParseState.currentScalar;
-      config.randomLower      = impl->mockParseState.currentRandomLower;
-      config.randomUpper      = impl->mockParseState.currentRandomUpper;
-      config.randomSeed       = impl->mockParseState.currentRandomSeed;
-      config.vectorMultiplier = impl->mockParseState.currentVector;
-      if (config.mode == DataMode::Random) {
-        if (!std::isfinite(config.randomLower) || !std::isfinite(config.randomUpper)) {
-          throw precice::Error(precice::fmt::format(
-              "mock-config for mesh '{}' data '{}' uses non-finite random bounds (lower={}, upper={}).",
-              config.meshName, config.dataName, config.randomLower, config.randomUpper));
-        }
-        if (config.randomUpper <= config.randomLower) {
-          throw precice::Error(precice::fmt::format(
-              "mock-config for mesh '{}' data '{}' uses invalid random bounds: upper={} must be greater than lower={}.",
-              config.meshName, config.dataName, config.randomUpper, config.randomLower));
-        }
-      }
-      if (config.mode == DataMode::ScaledBuffer) {
-        bool allOnes = !config.vectorMultiplier.empty();
-        if (allOnes) {
-          for (double v : config.vectorMultiplier) {
-            if (v != 1.0) {
-              allOnes = false;
-              break;
-            }
-          }
-        }
-        if ((config.vectorMultiplier.empty() && config.scalarMultiplier == 1.0) || allOnes) {
-          std::cout << "WARNING: mock-config for mesh '" << config.meshName << "' data '" << config.dataName
-                    << "' uses mode 'scaled' but the multiplier is effectively 1 (no scaling)." << std::endl;
-        }
-      }
-      if (config.mode == DataMode::Buffer &&
-          (config.scalarMultiplier != 1.0 || !config.vectorMultiplier.empty())) {
-        std::cout << "WARNING: mock-config for mesh '" << config.meshName << "' data '" << config.dataName
-                  << "' uses mode 'buffer' but also specifies scalar/vector multipliers; multipliers are ignored for buffer mode." << std::endl;
-      }
-      impl->mockConfig.dataConfigs[key] = config;
-    }
-    impl->mockParseState.inMockedData = false;
+    MockDataConfig config;
+    config.meshName   = attrs["mesh"];
+    config.dataName   = attrs["data"];
+    config.expression = attrs["expression"];
+    impl->mockConfig.dataConfigs.emplace_back(std::move(config));
   }
 }
 
@@ -1017,7 +828,6 @@ void impl::ParticipantImpl::parseMockConfig()
 {
   if (!std::filesystem::is_regular_file(mockConfigPath)) {
     // No mock config - use defaults
-    mockConfig.defaultMode        = DataMode::Buffer;
     runtimeState.mockConfigExists = false;
     return;
   }
@@ -1025,7 +835,7 @@ void impl::ParticipantImpl::parseMockConfig()
   runtimeState.mockConfigExists = true;
   try {
     // Parse mock configuration file
-    parseXMLFile(mockConfigPath, onMockStartElement, onMockEndElement);
+    parseXMLFile(mockConfigPath, onMockStartElement, nullptr);
 
     applyMaxIterationsOverride();
   } catch (const std::exception &e) {
@@ -1619,11 +1429,9 @@ void Participant::setMeshVertices(
 
   // store coordinates
   for (size_t idx = 0; idx < coordinates.size(); idx += expectedDims) {
-    if (expectedDims == 2) {
-      _impl->runtimeState.meshVertices[meshNameStr].push_back({coordinates[idx], coordinates[idx + 1], 0.0});
-    } else {
-      _impl->runtimeState.meshVertices[meshNameStr].push_back({coordinates[idx], coordinates[idx + 1], coordinates[idx + 2]});
-    }
+    std::array<double, 3> coord{0., 0., 0.};
+    std::copy_n(&coordinates[idx], expectedDims, coord.data());
+    _impl->runtimeState.meshVertices[meshNameStr].push_back(coord);
   }
 }
 
@@ -2005,12 +1813,12 @@ void Participant::readData(
   _impl->runtimeState.checkVIDs("readData()", meshNameStr, ids);
 
   // generate write data from defined positions
-  const std::string key    = precice::fmt::format("{}:{}", meshNameStr, dataNameStr);
-  auto              mockIt = _impl->mockConfig.dataConfigs.find(key);
-  if (mockIt == _impl->mockConfig.dataConfigs.end()) {
-    std::fill(values.begin(), values.end(), 0.0);
-  } else {
+  if (auto mc = _impl->mockConfig.findDataConfig(meshName, dataName);
+      mc) {
     // FIXME evaluate expression
+    logPrecice("Evaluate {} for mesh {}", mc->expression, mc->meshName);
+  } else {
+    std::fill(values.begin(), values.end(), 0.0);
   }
 }
 
@@ -2161,12 +1969,12 @@ void Participant::mapAndReadData(
   }
 
   // generate JIT write data from positions
-  const std::string key    = fmt::format("{}:{}", meshNameStr, dataNameStr);
-  auto              mockIt = _impl->mockConfig.dataConfigs.find(key);
-  if (mockIt == _impl->mockConfig.dataConfigs.end()) {
-    std::fill(values.begin(), values.end(), 0.0);
-  } else {
+  if (auto mc = _impl->mockConfig.findDataConfig(meshName, dataName);
+      mc) {
     // FIXME evaluate expression
+    logPrecice("Evaluate {} for mesh {}", mc->expression, mc->meshName);
+  } else {
+    std::fill(values.begin(), values.end(), 0.0);
   }
 }
 
