@@ -140,7 +140,7 @@ Available variables are coordinates of the read location `x`,`y`,`z`, time of re
 Available functions are `log`, `sqrt`, `pow(a,b)`, `cos`, `sin`.
 
 ```xml
-<mocked-data mesh="MeshName" data="DataName" expression="t * (x+y+z) + w + 0.1 / i" />
+<mocked-data mesh="MeshName" data="DataName" component="0" expression="t * (x+y+z) + w + 0.1 / i" />
 ```
 
 #### Iteration override

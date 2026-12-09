@@ -688,7 +688,7 @@ target_include_directories(preciceMocked PUBLIC
   $<INSTALL_INTERFACE:include>
   )
 
-target_link_libraries(preciceMocked PRIVATE LibXml2::LibXml2 fmtlib-static)
+target_link_libraries(preciceMocked PRIVATE Boost::boost LibXml2::LibXml2 fmtlib-static)
 target_compile_definitions(preciceMocked PRIVATE PRECICE_NO_MPI)
 add_dependencies(preciceMocked GitRevision) # ensure the version.cpp exists
 

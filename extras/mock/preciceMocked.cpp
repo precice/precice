@@ -27,6 +27,8 @@
 #include "fmt/format.h"
 #include "fmt/ostream.h"
 
+#include "expression.hpp"
+
 // Tolerance used for time comparisons, matching preCICE's math::NUMERICAL_ZERO_DIFFERENCE.
 // Like real preCICE (DoubleAggregator), the mock uses compensated summation for time
 // accumulation, so the same tight tolerance is safe even with heavy subcycling.
@@ -174,20 +176,22 @@ struct RuntimeState {
 };
 
 struct MockDataConfig {
-  std::string dataName;
-  std::string meshName;
-  std::string expression;
+  std::string                           dataName;
+  std::string                           meshName;
+  int                                   component;
+  std::string                           str;
+  precice::mock::expression::Expression expression;
 };
 
 struct MockConfig {
   std::vector<MockDataConfig> dataConfigs;
 
-  MockDataConfig *findDataConfig(precice::string_view mesh, precice::string_view data)
+  MockDataConfig *findDataConfig(precice::string_view mesh, precice::string_view data, int component)
   {
     auto meshStr = toStr(mesh);
     auto dataStr = toStr(data);
     for (auto &config : dataConfigs) {
-      if (config.meshName == meshStr && config.dataName == dataStr) {
+      if (config.meshName == meshStr && config.dataName == dataStr && config.component == component) {
         return &config;
       }
     }
@@ -829,9 +833,18 @@ void impl::ParticipantImpl::onMockStartElement(void *ctx, const xmlChar *localna
     }
   } else if (elemName == "mocked-data") {
     MockDataConfig config;
-    config.meshName   = getAttr("mesh");
-    config.dataName   = getAttr("data");
-    config.expression = getAttr("expression");
+    config.meshName  = getAttr("mesh");
+    config.dataName  = getAttr("data");
+    config.component = std::stoi(getAttr("component"));
+    auto expr        = getAttr("expression");
+    config.str       = expr;
+    try {
+      config.expression = precice::mock::expression::Expression(expr);
+    } catch (const std::invalid_argument &e) {
+      throw std::invalid_argument{
+          fmt::format("Unable to parse expression \"{}\": {}",
+                      expr, e.what())};
+    }
     impl->mockConfig.dataConfigs.emplace_back(std::move(config));
   } else {
     throw std::runtime_error("Unknown tag in mock config: " + elemName);
@@ -1826,13 +1839,29 @@ void Participant::readData(
 
   _impl->runtimeState.checkVIDs("readData()", meshNameStr, ids);
 
-  // generate write data from defined positions
-  if (auto mc = _impl->mockConfig.findDataConfig(meshName, dataName);
-      mc) {
-    // FIXME evaluate expression
-    logPrecice("Evaluate {} for mesh {}", mc->expression, mc->meshName);
-  } else {
-    std::fill(values.begin(), values.end(), 0.0);
+  auto dataDims = getDataDimensions(meshName, dataName);
+
+  auto &mesh = _impl->runtimeState.meshVertices[meshNameStr];
+  // generate read data from defined positions
+  // Set everything to 0.0 first
+  std::fill(values.begin(), values.end(), 0.0);
+  // Then evaluate expressions for defined components
+  precice::mock::expression::Variables v;
+  v.w = _impl->runtimeState.currentStep;
+  v.i = _impl->runtimeState.currentIteration;
+  v.t = _impl->runtimeState.currentTime + relativeReadTime;
+  for (int d = 0; d < dataDims; ++d) {
+    if (auto mc = _impl->mockConfig.findDataConfig(meshName, dataName, d);
+        mc) {
+      logPrecice("Evaluating {}:{} component {} using {}", meshNameStr, dataNameStr, d, mc->str);
+      for (size_t idx = 0; idx < ids.size(); ++idx) {
+        const auto &coord          = mesh.at(ids[idx]);
+        v.x                        = coord[0];
+        v.y                        = coord[1];
+        v.z                        = coord[2];
+        values[d + idx * dataDims] = mc->expression(v);
+      }
+    }
   }
 }
 
@@ -1982,13 +2011,25 @@ void Participant::mapAndReadData(
         dataDims, nVertices, values.size(), expectedValues, dataDims, nVertices));
   }
 
-  // generate JIT write data from positions
-  if (auto mc = _impl->mockConfig.findDataConfig(meshName, dataName);
-      mc) {
-    // FIXME evaluate expression
-    logPrecice("Evaluate {} for mesh {}", mc->expression, mc->meshName);
-  } else {
-    std::fill(values.begin(), values.end(), 0.0);
+  // generate JIT read data from positions
+  // Set everything to 0.0 first
+  std::fill(values.begin(), values.end(), 0.0);
+  // Then evaluate expressions for defined components
+  precice::mock::expression::Variables v;
+  v.w = _impl->runtimeState.currentStep;
+  v.i = _impl->runtimeState.currentIteration;
+  v.t = _impl->runtimeState.currentTime + relativeReadTime;
+  for (int d = 0; d < dataDims; ++d) {
+    if (auto mc = _impl->mockConfig.findDataConfig(meshName, dataName, d);
+        mc) {
+      logPrecice("Evaluating {}:{} component {} using {}", meshNameStr, dataNameStr, d, mc->str);
+      for (size_t idx = 0; idx < nVertices; ++idx) {
+        v.x                        = coordinates[idx * dim];
+        v.y                        = (dim > 1) ? coordinates[idx * dim + 1] : 0.0;
+        v.z                        = (dim > 2) ? coordinates[idx * dim + 2] : 0.0;
+        values[d + idx * dataDims] = mc->expression(v);
+      }
+    }
   }
 }
 
