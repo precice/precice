@@ -137,7 +137,7 @@ The mock behavior can be adjusted with an optional file `precice-mock-config.xml
 The mock generates 0 data by default, but custom expressions can be provided to generate the data on read.
 
 Available variables are coordinates of the read location `x`,`y`,`z`, time of read `t`, current time window `w`, current iteration in the current time window `i`.
-Available functions are `log`, `sqrt`, `pow(a,b)`, `cos`, `sin`.
+Available functions are `log`, `sqrt`, `pow(a,b)`, `cos`, `sin`, and `uni(l, u)` for uniformly distributed real numbers.
 
 ```xml
 <mocked-data mesh="MeshName" data="DataName" component="0" expression="t * (x+y+z) + w + 0.1 / i" />

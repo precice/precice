@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <functional>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -42,6 +43,9 @@ namespace detail {
 namespace x3     = boost::spirit::x3;
 namespace fusion = boost::fusion;
 using Node       = Expression::Node;
+
+struct generator_tag;
+using Generator = std::shared_ptr<std::mt19937>;
 
 // Node builders
 
@@ -84,7 +88,7 @@ inline Node makeIdentifier(const std::string &name)
   throw std::invalid_argument("unknown identifier: " + name);
 }
 
-inline Node makeFunction(const std::string &name, std::vector<Node> args)
+inline Node makeFunction(const std::string &name, std::vector<Node> args, const Generator &dev)
 {
   using Fn = double (*)(double);
   static const std::unordered_map<std::string, Fn> unary_functions{
@@ -104,6 +108,17 @@ inline Node makeFunction(const std::string &name, std::vector<Node> args)
     return makeBinary(std::move(args[0]), std::move(args[1]),
                       [](double a, double b) { return std::pow(a, b); });
   }
+
+  if (name == "uni") {
+    if (args.size() != 2) {
+      throw std::invalid_argument("uni needs 2 arguments");
+    }
+    return makeBinary(std::move(args[0]), std::move(args[1]),
+                      [dev](double a, double b) {
+                        return std::uniform_real_distribution{a, b}(*dev);
+                      });
+  }
+
   const auto it = unary_functions.find(name);
   if (it == unary_functions.end()) {
     throw std::invalid_argument("unknown function: " + name);
@@ -146,7 +161,8 @@ const auto identifierAction = [](auto &ctx) {
 
 const auto callAction = [](auto &ctx) {
   x3::_val(ctx) = makeFunction(fusion::at_c<0>(x3::_attr(ctx)),
-                               std::move(fusion::at_c<1>(x3::_attr(ctx))));
+                               std::move(fusion::at_c<1>(x3::_attr(ctx))),
+                               x3::get<generator_tag>(ctx));
 };
 
 // Grammar
@@ -216,10 +232,12 @@ inline Expression::Expression()
 
 inline Expression::Expression(std::string_view text)
 {
-  auto       first = text.begin();
-  const auto last  = text.end();
-  const bool ok    = detail::x3::phrase_parse(first, last, detail::expression,
-                                              detail::x3::space, node_);
+  auto          first     = text.begin();
+  const auto    last      = text.end();
+  constexpr int fixedSeed = 1234;
+  const auto    device    = std::make_shared<std::mt19937>(fixedSeed);
+  const auto    parser    = detail::x3::with<detail::generator_tag>(device)[detail::expression];
+  const bool    ok        = detail::x3::phrase_parse(first, last, parser, detail::x3::space, node_);
   if (!ok || first != last) {
     throw std::invalid_argument("parse error at position " +
                                 std::to_string(first - text.begin()));
