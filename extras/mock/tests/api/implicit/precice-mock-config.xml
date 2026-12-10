@@ -1,4 +1,20 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <mock-config>
   <max-iterations-override value="-1" />
+
+  <mocked-data
+    data="DataOne"
+    mesh="MeshTwo"
+    component="0"
+    expression="w*100 + i*10 + x + uni(0,0.09)" />
+  <mocked-data
+    data="DataTwo"
+    mesh="MeshOne"
+    component="0"
+    expression="1000 + w*100 + i*10 + x + uni(0,0.09)" />
+  <mocked-data
+    data="DataTwo"
+    mesh="MeshOne"
+    component="1"
+    expression="2000 + w*100 + i*10 + x + uni(0,0.09)" />
 </mock-config>

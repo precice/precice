@@ -17,7 +17,7 @@ T> ERR startProfiling-slash: The provided section name "a/b" may not contain a f
 T> ERR writeData-notwritable: Data 'DataOne' on mesh 'MeshTwo' is not configured for writing by participant 'SolverTwo'. Please add <write-data name="DataOne" mesh="MeshTwo" /> to the configuration.
 T> ERR writeData-unknowndata: Data 'NopeData' on mesh 'MeshTwo' is not used by participant 'SolverTwo'
 T> ERR writeData-wrongsize: writeData() was called with 3 vertices and 7 values for 2-dimensional data 'DataTwo', but needs 6 values (3 x 2).
-T> ERR writeData-invalidid: Cannot write data "DataTwo" to mesh "MeshTwo" due to invalid Vertex ID at vertices[2]. Please make sure you only use the results from calls to setMeshVertex/Vertices().
+T> ERR writeData-invalidid: writeData() was called for mesh MeshTwo with an invalid vertex ID 99.
 T> ERR setMeshEdge-invalidid: NO-EXCEPTION
 T> ERR setMeshTriangle-repeated: NO-EXCEPTION
 T> ERR setMeshEdges-odd: NO-EXCEPTION

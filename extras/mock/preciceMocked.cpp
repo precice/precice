@@ -9,7 +9,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
-#include <random>
+#include <numeric>
 #include <set>
 #include <sstream>
 #include <string>
@@ -26,6 +26,8 @@
 
 #include "fmt/format.h"
 #include "fmt/ostream.h"
+
+#include "expression.hpp"
 
 // Tolerance used for time comparisons, matching preCICE's math::NUMERICAL_ZERO_DIFFERENCE.
 // Like real preCICE (DoubleAggregator), the mock uses compensated summation for time
@@ -141,9 +143,6 @@ struct RuntimeState {
   double           currentTime = 0.0; // windowStartTime + windowTime
   // Direct-access configuration
   std::map<std::string, std::vector<double>> meshAccessRegions;
-  // Synthetic vertex coordinates handed out for direct-access meshes (whose
-  // vertices come from the partner, not from local setMeshVertices()).
-  std::map<std::string, std::vector<double>> directAccessCoords;
   // RNG seed
   uint32_t seed             = 0;
   bool     mockConfigExists = false;
@@ -154,39 +153,52 @@ struct RuntimeState {
   std::size_t activeProfilingSections = 0;
   // Mesh lock: meshes are locked after initialize(), unlocked per-mesh by resetMesh()
   std::set<std::string> lockedMeshes;
-  // Runtime containers
-  // Write buffers keyed by "mesh:data". Reads look up the exact key first, then fall
-  // back to the same data name on another mesh, then to the globally last-written data.
-  std::map<std::string, std::vector<double>> writeBuffers;
-  std::vector<double>                        lastWriteBuffer;
-  std::map<std::string, std::size_t>         meshVertexCounts;
-};
+  // Mesh locations
+  std::map<std::string, std::vector<std::array<double, 3>>, std::less<>> meshVertices;
 
-enum class DataMode {
-  Random,      // Mode 1: Random data
-  Buffer,      // Mode 2: Return written data buffer (default)
-  ScaledBuffer // Mode 3: Return written data buffer scaled/multiplied
+  void checkVID(std::string_view caller, precice::string_view meshName, precice::VertexID vid) const
+  {
+    auto name = toStr(meshName);
+    auto size = static_cast<int>(meshVertices.at(name).size());
+    if (vid < 0 || vid >= size) {
+      throw precice::Error(precice::fmt::format("{} was called for mesh {} with an invalid vertex ID {}.", caller, name, vid));
+    }
+  }
+
+  void checkVIDs(std::string_view caller, precice::string_view meshName, precice::span<const precice::VertexID> vids) const
+  {
+    auto name = toStr(meshName);
+    auto size = static_cast<int>(meshVertices.at(name).size());
+    for (std::size_t i = 0; i < vids.size(); ++i) {
+      if (vids[i] < 0 || vids[i] >= size) {
+        throw precice::Error(precice::fmt::format("{} was called for mesh {} with an invalid vertex ID {}.", caller, name, vids[i]));
+      }
+    }
+  }
 };
 
 struct MockDataConfig {
-  std::string         dataName;
-  std::string         meshName;
-  DataMode            mode             = DataMode::Buffer; // Default to buffer mode
-  double              scalarMultiplier = 1.0;
-  double              randomLower      = 0.0;
-  double              randomUpper      = 1.0;
-  uint32_t            randomSeed       = 0; // 0 means use default seed from rank
-  std::vector<double> vectorMultiplier;     // Empty means use scalar
+  std::string                           dataName;
+  std::string                           meshName;
+  int                                   component;
+  std::string                           str;
+  precice::mock::expression::Expression expression;
 };
 
 struct MockConfig {
-  std::map<std::string, MockDataConfig> dataConfigs; // Key: "meshName:dataName"
-  DataMode                              defaultMode             = DataMode::Buffer;
-  double                                defaultScalarMultiplier = 1.0;
-  double                                defaultRandomLower      = 0.0;
-  double                                defaultRandomUpper      = 1.0;
-  uint32_t                              defaultRandomSeed       = 0; // 0 means use default seed from rank
-  std::vector<double>                   defaultVectorMultiplier;     // Empty means use scalar
+  std::vector<MockDataConfig> dataConfigs;
+
+  MockDataConfig *findDataConfig(precice::string_view mesh, precice::string_view data, int component)
+  {
+    auto meshStr = toStr(mesh);
+    auto dataStr = toStr(data);
+    for (auto &config : dataConfigs) {
+      if (config.meshName == meshStr && config.dataName == dataStr && config.component == component) {
+        return &config;
+      }
+    }
+    return nullptr;
+  }
 };
 
 enum class DataType { Scalar = 1,
@@ -255,20 +267,6 @@ public:
     std::vector<ExchangeInfo> exchanges;
   } schemeParseState;
 
-  // SAX parsing state for mock config
-  struct MockParseState {
-    bool                inMockedData = false;
-    bool                inDefault    = false;
-    std::string         currentMesh;
-    std::string         currentData;
-    DataMode            currentMode        = DataMode::Buffer;
-    double              currentScalar      = 1.0;
-    double              currentRandomLower = 0.0;
-    double              currentRandomUpper = 1.0;
-    uint32_t            currentRandomSeed  = 0;
-    std::vector<double> currentVector;
-  } mockParseState;
-
   // Configuration parsing methods
   void        parseConfig();
   void        parseMockConfig();
@@ -284,12 +282,6 @@ public:
   // Time until the end of the current window (truncated by max-time), 0 once coupling
   // ended; mirrors BaseCouplingScheme::getNextTimeStepMaxSize.
   double nextTimeStepMaxSize() const;
-  // Fills values according to the data mode (random/buffer/scaled) configured for
-  // mesh:data in the mock config, resolving the source buffer via the exact
-  // "mesh:data" key, then the same data name on another mesh, then the globally
-  // last-written data. Shared by readData and mapAndReadData.
-  void fillReadValues(const std::string &meshName, const std::string &dataName,
-                      precice::span<double> values) const;
 
   // Helper method for XML parsing
   void parseXMLFile(const std::filesystem::path &filePath,
@@ -304,7 +296,6 @@ public:
   static void onMockStartElement(void *ctx, const xmlChar *localname, const xmlChar *prefix,
                                  const xmlChar *URI, int nb_namespaces, const xmlChar **namespaces,
                                  int nb_attributes, int nb_defaulted, const xmlChar **attributes);
-  static void onMockEndElement(void *ctx, const xmlChar *localname, const xmlChar *prefix, const xmlChar *URI);
 };
 
 } // namespace impl
@@ -797,7 +788,7 @@ void impl::ParticipantImpl::parseConfig()
     throw;
   } catch (const std::exception &e) {
     throw precice::Error(precice::fmt::format(
-        "Warning: Could not parse configuration file '{}': {}. Using limited mock behavior.",
+        "Warning: Could not parse configuration file '{}': {}.",
         config.string(), e.what()));
   }
 }
@@ -810,6 +801,10 @@ void impl::ParticipantImpl::onMockStartElement(void *ctx, const xmlChar *localna
   auto       *impl = static_cast<impl::ParticipantImpl *>(ctx);
   std::string elemName(reinterpret_cast<const char *>(localname));
 
+  if (elemName == "mock-config") {
+    return;
+  }
+
   // Parse attributes into map
   std::map<std::string, std::string> attrs;
   unsigned int                       index = 0;
@@ -820,9 +815,17 @@ void impl::ParticipantImpl::onMockStartElement(void *ctx, const xmlChar *localna
     attrs[attrName]        = std::string(valueBegin, valueEnd - valueBegin);
   }
 
+  auto getAttr = [&attrs](const std::string &name) -> std::string {
+    auto it = attrs.find(name);
+    if (it != attrs.end()) {
+      return it->second;
+    }
+    throw std::runtime_error("Attribute not found in mock config: " + name);
+  };
+
   // Handle max-iterations-override at root level
   if (elemName == "max-iterations-override") {
-    std::string valueStr = attrs["value"];
+    std::string valueStr = getAttr("value");
     if (!valueStr.empty()) {
       int override = std::stoi(valueStr);
       if (override == -1 || override > 0) {
@@ -830,181 +833,23 @@ void impl::ParticipantImpl::onMockStartElement(void *ctx, const xmlChar *localna
         impl->configData.maxIterationsOverrideSpecified = true;
       }
     }
-  } else if (elemName == "mocked-data-default") {
-    impl->mockParseState.inDefault = true;
-    std::string modeStr            = attrs["mode"];
-    if (modeStr == "random") {
-      impl->mockConfig.defaultMode = DataMode::Random;
-    } else if (modeStr == "scaled") {
-      impl->mockConfig.defaultMode = DataMode::ScaledBuffer;
-    } else {
-      impl->mockConfig.defaultMode = DataMode::Buffer;
-    }
-    impl->mockParseState.currentScalar = 1.0;
-    impl->mockParseState.currentVector.clear();
-    impl->mockParseState.currentRandomLower = impl->mockConfig.defaultRandomLower;
-    impl->mockParseState.currentRandomUpper = impl->mockConfig.defaultRandomUpper;
-    impl->mockParseState.currentRandomSeed  = impl->mockConfig.defaultRandomSeed;
-
-    std::string lowerStr = attrs["lower"];
-    std::string upperStr = attrs["upper"];
-    if (!lowerStr.empty()) {
-      impl->mockParseState.currentRandomLower = std::stod(lowerStr);
-    }
-    if (!upperStr.empty()) {
-      impl->mockParseState.currentRandomUpper = std::stod(upperStr);
-    }
   } else if (elemName == "mocked-data") {
-    impl->mockParseState.inMockedData = true;
-    impl->mockParseState.currentMesh  = attrs["mesh"];
-    impl->mockParseState.currentData  = attrs["data"];
-    std::string modeStr               = attrs["mode"];
-    if (modeStr == "random") {
-      impl->mockParseState.currentMode = DataMode::Random;
-    } else if (modeStr == "scaled") {
-      impl->mockParseState.currentMode = DataMode::ScaledBuffer;
-    } else {
-      impl->mockParseState.currentMode = DataMode::Buffer;
+    MockDataConfig config;
+    config.meshName  = getAttr("mesh");
+    config.dataName  = getAttr("data");
+    config.component = std::stoi(getAttr("component"));
+    auto expr        = getAttr("expression");
+    config.str       = expr;
+    try {
+      config.expression = precice::mock::expression::Expression(expr);
+    } catch (const std::invalid_argument &e) {
+      throw std::invalid_argument{
+          fmt::format("Unable to parse expression \"{}\": {}",
+                      expr, e.what())};
     }
-    impl->mockParseState.currentScalar = 1.0;
-    impl->mockParseState.currentVector.clear();
-    impl->mockParseState.currentRandomLower = impl->mockConfig.defaultRandomLower;
-    impl->mockParseState.currentRandomUpper = impl->mockConfig.defaultRandomUpper;
-    impl->mockParseState.currentRandomSeed  = impl->mockConfig.defaultRandomSeed;
-
-    std::string lowerStr = attrs["lower"];
-    std::string upperStr = attrs["upper"];
-    if (!lowerStr.empty()) {
-      impl->mockParseState.currentRandomLower = std::stod(lowerStr);
-    }
-    if (!upperStr.empty()) {
-      impl->mockParseState.currentRandomUpper = std::stod(upperStr);
-    }
-  } else if (impl->mockParseState.inMockedData || impl->mockParseState.inDefault) {
-    if (elemName == "scalar-multiplier") {
-      std::string valueStr = attrs["value"];
-      if (!valueStr.empty()) {
-        impl->mockParseState.currentScalar = std::stod(valueStr);
-      }
-    } else if (elemName == "vector-multiplier") {
-      std::string valuesStr = attrs["values"];
-      if (!valuesStr.empty()) {
-        size_t pos = 0;
-        while (pos < valuesStr.length()) {
-          size_t nextSemi = valuesStr.find(';', pos);
-          if (nextSemi == std::string::npos)
-            nextSemi = valuesStr.length();
-          std::string valStr = valuesStr.substr(pos, nextSemi - pos);
-          if (!valStr.empty())
-            impl->mockParseState.currentVector.push_back(std::stod(valStr));
-          pos = nextSemi + 1;
-        }
-      }
-    } else if (elemName == "bounds") {
-      std::string lowerStr = attrs["lower"];
-      std::string upperStr = attrs["upper"];
-      if (!lowerStr.empty()) {
-        impl->mockParseState.currentRandomLower = std::stod(lowerStr);
-      }
-      if (!upperStr.empty()) {
-        impl->mockParseState.currentRandomUpper = std::stod(upperStr);
-      }
-    } else if (elemName == "seed") {
-      std::string seedStr = attrs["value"];
-      if (!seedStr.empty()) {
-        impl->mockParseState.currentRandomSeed = static_cast<uint32_t>(std::stoul(seedStr));
-      }
-    }
-  }
-}
-
-void impl::ParticipantImpl::onMockEndElement(void *ctx, const xmlChar *localname, const xmlChar *prefix, const xmlChar *URI)
-{
-  auto       *impl = static_cast<impl::ParticipantImpl *>(ctx);
-  std::string elemName(reinterpret_cast<const char *>(localname));
-  if (elemName == "mocked-data-default" && impl->mockParseState.inDefault) {
-    // Apply default multipliers
-    impl->mockConfig.defaultScalarMultiplier = impl->mockParseState.currentScalar;
-    impl->mockConfig.defaultVectorMultiplier = impl->mockParseState.currentVector;
-    impl->mockConfig.defaultRandomLower      = impl->mockParseState.currentRandomLower;
-    impl->mockConfig.defaultRandomUpper      = impl->mockParseState.currentRandomUpper;
-    impl->mockConfig.defaultRandomSeed       = impl->mockParseState.currentRandomSeed;
-    if (impl->mockConfig.defaultMode == DataMode::Random) {
-      if (!std::isfinite(impl->mockConfig.defaultRandomLower) || !std::isfinite(impl->mockConfig.defaultRandomUpper)) {
-        throw precice::Error("mock-config default random bounds must be finite.");
-      }
-      if (impl->mockConfig.defaultRandomUpper <= impl->mockConfig.defaultRandomLower) {
-        throw precice::Error(precice::fmt::format(
-            "mock-config default random bounds are invalid: upper={} must be greater than lower={}.",
-            impl->mockConfig.defaultRandomUpper, impl->mockConfig.defaultRandomLower));
-      }
-    }
-    if (impl->mockConfig.defaultMode == DataMode::ScaledBuffer) {
-      bool allOnes = !impl->mockParseState.currentVector.empty();
-      if (allOnes) {
-        for (double v : impl->mockParseState.currentVector) {
-          if (v != 1.0) {
-            allOnes = false;
-            break;
-          }
-        }
-      }
-      if ((impl->mockParseState.currentVector.empty() && impl->mockParseState.currentScalar == 1.0) || allOnes) {
-        logPrecice("WARNING: mock-config default uses mode 'scaled' but the multiplier is effectively 1 (no scaling).");
-      }
-    }
-    if (impl->mockConfig.defaultMode == DataMode::Buffer &&
-        (impl->mockParseState.currentScalar != 1.0 || !impl->mockParseState.currentVector.empty())) {
-      logPrecice("WARNING: mock-config default uses mode 'buffer' but also specifies scalar/vector multipliers; multipliers are ignored for buffer mode.");
-    }
-    impl->mockParseState.inDefault = false;
-  } else if (elemName == "mocked-data" && impl->mockParseState.inMockedData) {
-    if (!impl->mockParseState.currentMesh.empty() && !impl->mockParseState.currentData.empty()) {
-      std::string    key = impl->mockParseState.currentMesh + ":" + impl->mockParseState.currentData;
-      MockDataConfig config;
-      config.meshName         = impl->mockParseState.currentMesh;
-      config.dataName         = impl->mockParseState.currentData;
-      config.mode             = impl->mockParseState.currentMode;
-      config.scalarMultiplier = impl->mockParseState.currentScalar;
-      config.randomLower      = impl->mockParseState.currentRandomLower;
-      config.randomUpper      = impl->mockParseState.currentRandomUpper;
-      config.randomSeed       = impl->mockParseState.currentRandomSeed;
-      config.vectorMultiplier = impl->mockParseState.currentVector;
-      if (config.mode == DataMode::Random) {
-        if (!std::isfinite(config.randomLower) || !std::isfinite(config.randomUpper)) {
-          throw precice::Error(precice::fmt::format(
-              "mock-config for mesh '{}' data '{}' uses non-finite random bounds (lower={}, upper={}).",
-              config.meshName, config.dataName, config.randomLower, config.randomUpper));
-        }
-        if (config.randomUpper <= config.randomLower) {
-          throw precice::Error(precice::fmt::format(
-              "mock-config for mesh '{}' data '{}' uses invalid random bounds: upper={} must be greater than lower={}.",
-              config.meshName, config.dataName, config.randomUpper, config.randomLower));
-        }
-      }
-      if (config.mode == DataMode::ScaledBuffer) {
-        bool allOnes = !config.vectorMultiplier.empty();
-        if (allOnes) {
-          for (double v : config.vectorMultiplier) {
-            if (v != 1.0) {
-              allOnes = false;
-              break;
-            }
-          }
-        }
-        if ((config.vectorMultiplier.empty() && config.scalarMultiplier == 1.0) || allOnes) {
-          std::cout << "WARNING: mock-config for mesh '" << config.meshName << "' data '" << config.dataName
-                    << "' uses mode 'scaled' but the multiplier is effectively 1 (no scaling)." << std::endl;
-        }
-      }
-      if (config.mode == DataMode::Buffer &&
-          (config.scalarMultiplier != 1.0 || !config.vectorMultiplier.empty())) {
-        std::cout << "WARNING: mock-config for mesh '" << config.meshName << "' data '" << config.dataName
-                  << "' uses mode 'buffer' but also specifies scalar/vector multipliers; multipliers are ignored for buffer mode." << std::endl;
-      }
-      impl->mockConfig.dataConfigs[key] = config;
-    }
-    impl->mockParseState.inMockedData = false;
+    impl->mockConfig.dataConfigs.emplace_back(std::move(config));
+  } else {
+    throw std::runtime_error("Unknown tag in mock config: " + elemName);
   }
 }
 
@@ -1012,7 +857,6 @@ void impl::ParticipantImpl::parseMockConfig()
 {
   if (!std::filesystem::is_regular_file(mockConfigPath)) {
     // No mock config - use defaults
-    mockConfig.defaultMode        = DataMode::Buffer;
     runtimeState.mockConfigExists = false;
     return;
   }
@@ -1020,12 +864,12 @@ void impl::ParticipantImpl::parseMockConfig()
   runtimeState.mockConfigExists = true;
   try {
     // Parse mock configuration file
-    parseXMLFile(mockConfigPath, onMockStartElement, onMockEndElement);
+    parseXMLFile(mockConfigPath, onMockStartElement, nullptr);
 
     applyMaxIterationsOverride();
   } catch (const std::exception &e) {
     throw precice::Error(precice::fmt::format(
-        "Warning: Could not parse mock configuration file: {}. Using default buffer mode.",
+        "Warning: Could not parse mock configuration file: {}",
         e.what()));
   }
 }
@@ -1113,113 +957,6 @@ double impl::ParticipantImpl::nextTimeStepMaxSize() const
   return maxDt;
 }
 
-void impl::ParticipantImpl::fillReadValues(const std::string &meshName, const std::string &dataName,
-                                           precice::span<double> values) const
-{
-  const std::size_t n = values.size();
-
-  // Determine data mode from mock config
-  const std::string   key        = meshName + ":" + dataName;
-  DataMode            mode       = mockConfig.defaultMode;
-  double              scalarMult = mockConfig.defaultScalarMultiplier;
-  double              randLower  = mockConfig.defaultRandomLower;
-  double              randUpper  = mockConfig.defaultRandomUpper;
-  uint32_t            randSeed   = mockConfig.defaultRandomSeed;
-  std::vector<double> vectorMult = mockConfig.defaultVectorMultiplier;
-
-  auto mockIt = mockConfig.dataConfigs.find(key);
-  if (mockIt != mockConfig.dataConfigs.end()) {
-    mode       = mockIt->second.mode;
-    scalarMult = mockIt->second.scalarMultiplier;
-    randLower  = mockIt->second.randomLower;
-    randUpper  = mockIt->second.randomUpper;
-    randSeed   = mockIt->second.randomSeed;
-    vectorMult = mockIt->second.vectorMultiplier;
-  }
-
-  // Resolve the buffer to echo back: exact mesh:data buffer first, then the same
-  // data name written on another mesh, then the globally last-written data.
-  const std::vector<double> *sourceBuffer = nullptr;
-  {
-    auto bufIt = runtimeState.writeBuffers.find(key);
-    if (bufIt != runtimeState.writeBuffers.end() && !bufIt->second.empty()) {
-      sourceBuffer = &bufIt->second;
-    } else {
-      const std::string suffix = ":" + dataName;
-      for (const auto &entry : runtimeState.writeBuffers) {
-        if (entry.first.size() > suffix.size() &&
-            entry.first.compare(entry.first.size() - suffix.size(), suffix.size(), suffix) == 0 &&
-            !entry.second.empty()) {
-          sourceBuffer = &entry.second;
-          break;
-        }
-      }
-      if (sourceBuffer == nullptr && !runtimeState.lastWriteBuffer.empty()) {
-        sourceBuffer = &runtimeState.lastWriteBuffer;
-      }
-    }
-  }
-
-  // Apply the selected mode
-  switch (mode) {
-  case DataMode::Random: {
-    // Mode 1: Random data with configurable bounds and optional seed
-    if (!std::isfinite(randLower) || !std::isfinite(randUpper) || randUpper <= randLower) {
-      throw precice::Error(precice::fmt::format(
-          "Invalid random bounds for data '{}' on mesh '{}': upper={} must be greater than lower={} and both must be finite.",
-          dataName, meshName, randUpper, randLower));
-    }
-    // Use custom seed if provided (non-zero), otherwise use default seed
-    uint32_t                               effectiveSeed = (randSeed != 0) ? randSeed : (static_cast<uint32_t>(runtimeState.seed + static_cast<uint32_t>(runtimeState.currentStep)));
-    std::mt19937                           gen(effectiveSeed);
-    std::uniform_real_distribution<double> dist(randLower, randUpper);
-    for (std::size_t i = 0; i < n; ++i) {
-      values[i] = dist(gen);
-    }
-    break;
-  }
-
-  case DataMode::Buffer: {
-    // Mode 2: Return buffered write data (cyclic if shorter)
-    if (sourceBuffer != nullptr) {
-      const auto &buffer = *sourceBuffer;
-      for (std::size_t i = 0; i < n; ++i) {
-        values[i] = buffer[i % buffer.size()];
-      }
-    } else {
-      // No buffer available - return zeros
-      for (std::size_t i = 0; i < n; ++i) {
-        values[i] = 0.0;
-      }
-    }
-    break;
-  }
-
-  case DataMode::ScaledBuffer: {
-    // Mode 3: Return buffered write data with strict scaling (one multiplier per component/value)
-    if (sourceBuffer != nullptr) {
-      const auto &buffer = *sourceBuffer;
-      if (!vectorMult.empty()) {
-        for (std::size_t i = 0; i < n; ++i) {
-          values[i] = buffer[i % buffer.size()] * vectorMult[i % vectorMult.size()];
-        }
-      } else {
-        // Scalar multiplication
-        for (std::size_t i = 0; i < n; ++i) {
-          values[i] = buffer[i % buffer.size()] * scalarMult;
-        }
-      }
-    } else {
-      // No buffer available - return zeros
-      for (std::size_t i = 0; i < n; ++i) {
-        values[i] = 0.0;
-      }
-    }
-    break;
-  }
-  }
-}
-
 // Participant constructors / destructor
 
 Participant::Participant(
@@ -1288,9 +1025,9 @@ void Participant::initialize()
     }
 
     std::size_t count = 0;
-    auto        it    = _impl->runtimeState.meshVertexCounts.find(meshInfo.name);
-    if (it != _impl->runtimeState.meshVertexCounts.end()) {
-      count = it->second;
+    auto        it    = _impl->runtimeState.meshVertices.find(meshInfo.name);
+    if (it != _impl->runtimeState.meshVertices.end()) {
+      count = it->second.size();
     }
     if (count == 0) {
       throw precice::Error(precice::fmt::format(
@@ -1644,7 +1381,7 @@ void Participant::resetMesh(::precice::string_view meshName)
   std::string meshNameStr = toStr(meshName);
   _impl->requireMeshUsed(meshNameStr);
   _impl->runtimeState.lockedMeshes.erase(meshNameStr);
-  _impl->runtimeState.meshVertexCounts[meshNameStr] = 0;
+  _impl->runtimeState.meshVertices[meshNameStr] = {};
 }
 
 VertexID Participant::setMeshVertex(
@@ -1664,9 +1401,14 @@ VertexID Participant::setMeshVertex(
   if (position.size() != static_cast<std::size_t>(expectedDims)) {
     throw precice::Error(precice::fmt::format("setMeshVertex() was called with {} coordinates, but expects {} coordinates for this mesh.", position.size(), expectedDims));
   }
-  auto &count = _impl->runtimeState.meshVertexCounts[meshNameStr];
-  ++count;
-  return VertexID(count - 1);
+
+  if (expectedDims == 2) {
+    _impl->runtimeState.meshVertices[meshNameStr].push_back({position[0], position[1], 0.0});
+  } else {
+    _impl->runtimeState.meshVertices[meshNameStr].push_back({position[0], position[1], position[2]});
+  }
+
+  return VertexID(_impl->runtimeState.meshVertices[meshNameStr].size() - 1);
 }
 
 int Participant::getMeshVertexSize(::precice::string_view meshName) const
@@ -1681,9 +1423,9 @@ int Participant::getMeshVertexSize(::precice::string_view meshName) const
         "initialize() has to be called before accessing data of the received mesh \"{}\" on participant \"{}\".",
         meshNameStr, _impl->participantName));
   }
-  auto it = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  if (it != _impl->runtimeState.meshVertexCounts.end()) {
-    return static_cast<int>(it->second);
+  auto it = _impl->runtimeState.meshVertices.find(meshNameStr);
+  if (it != _impl->runtimeState.meshVertices.end()) {
+    return static_cast<int>(it->second.size());
   }
   // A used mesh with no vertices set yet returns 0, mirroring real preCICE's
   // mesh->nVertices(). Unknown/unused meshes were already rejected by
@@ -1710,11 +1452,16 @@ void Participant::setMeshVertices(
   if (coordinates.size() != ids.size() * expectedDims) {
     throw precice::Error(precice::fmt::format("setMeshVertices() was called with {} vertices and {} coordinates ({}D), but needs {} coordinates ({} x {}).", ids.size(), coordinates.size(), expectedDims, ids.size() * expectedDims, ids.size(), expectedDims));
   }
-  auto &count = _impl->runtimeState.meshVertexCounts[meshNameStr];
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    ids[i] = VertexID(count + i);
+
+  // fill vertex ids
+  std::iota(ids.begin(), ids.end(), _impl->runtimeState.meshVertices[meshNameStr].size());
+
+  // store coordinates
+  for (size_t idx = 0; idx < coordinates.size(); idx += expectedDims) {
+    std::array<double, 3> coord{0., 0., 0.};
+    std::copy_n(&coordinates[idx], expectedDims, coord.data());
+    _impl->runtimeState.meshVertices[meshNameStr].push_back(coord);
   }
-  count += ids.size();
 }
 
 void Participant::setMeshEdge(
@@ -1734,14 +1481,8 @@ void Participant::setMeshEdge(
   if (!_impl->configData.meshes.at(meshNameStr).requiresConnectivity) {
     return;
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  if (first < 0 || first >= count) {
-    throw precice::Error(precice::fmt::format("setMeshEdge() was called with an invalid vertex ID {}.", first));
-  }
-  if (second < 0 || second >= count) {
-    throw precice::Error(precice::fmt::format("setMeshEdge() was called with an invalid vertex ID {}.", second));
-  }
+  _impl->runtimeState.checkVID("setMeshEdge()", meshNameStr, first);
+  _impl->runtimeState.checkVID("setMeshEdge()", meshNameStr, second);
   // no-op
 }
 
@@ -1766,13 +1507,7 @@ void Participant::setMeshEdges(
   if (ids.size() % 2 != 0) {
     throw precice::Error(precice::fmt::format("setMeshEdges() was called with {} vertices, but needs an even number of vertices (2 per edge).", ids.size()));
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    if (ids[i] < 0 || ids[i] >= count) {
-      throw precice::Error(precice::fmt::format("setMeshEdges() was called with an invalid vertex ID {} at index {}.", ids[i], i));
-    }
-  }
+  _impl->runtimeState.checkVIDs("setMeshEdges()", meshNameStr, ids);
   // no-op
 }
 
@@ -1794,20 +1529,9 @@ void Participant::setMeshTriangle(
   if (!_impl->configData.meshes.at(meshNameStr).requiresConnectivity) {
     return;
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  if (first < 0 || first >= count) {
-    throw precice::Error(precice::fmt::format("setMeshTriangle() was called with an invalid vertex ID {}.", first));
-  }
-  if (second < 0 || second >= count) {
-    throw precice::Error(precice::fmt::format("setMeshTriangle() was called with an invalid vertex ID {}.", second));
-  }
-  if (third < 0 || third >= count) {
-    throw precice::Error(precice::fmt::format("setMeshTriangle() was called with an invalid vertex ID {}.", third));
-  }
-  if (first == second || first == third || second == third) {
-    throw precice::Error(precice::fmt::format("setMeshTriangle() was called with repeated Vertex IDs ({}, {}, {}).", first, second, third));
-  }
+  _impl->runtimeState.checkVID("setMeshTriangle()", meshNameStr, first);
+  _impl->runtimeState.checkVID("setMeshTriangle()", meshNameStr, second);
+  _impl->runtimeState.checkVID("setMeshTriangle()", meshNameStr, third);
   // no-op
 }
 
@@ -1830,13 +1554,7 @@ void Participant::setMeshTriangles(
   if (ids.size() % 3 != 0) {
     throw precice::Error(precice::fmt::format("setMeshTriangles() was called with {} vertices, but needs a number of vertices divisible by 3 (3 per triangle).", ids.size()));
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    if (ids[i] < 0 || ids[i] >= count) {
-      throw precice::Error(precice::fmt::format("setMeshTriangles() was called with an invalid vertex ID {} at index {}.", ids[i], i));
-    }
-  }
+  _impl->runtimeState.checkVIDs("setMeshTriangles()", meshNameStr, ids);
   // no-op
 }
 
@@ -1859,23 +1577,10 @@ void Participant::setMeshQuad(
   if (!_impl->configData.meshes.at(meshNameStr).requiresConnectivity) {
     return;
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  if (first < 0 || first >= count) {
-    throw precice::Error(precice::fmt::format("setMeshQuad() was called with an invalid vertex ID {}.", first));
-  }
-  if (second < 0 || second >= count) {
-    throw precice::Error(precice::fmt::format("setMeshQuad() was called with an invalid vertex ID {}.", second));
-  }
-  if (third < 0 || third >= count) {
-    throw precice::Error(precice::fmt::format("setMeshQuad() was called with an invalid vertex ID {}.", third));
-  }
-  if (fourth < 0 || fourth >= count) {
-    throw precice::Error(precice::fmt::format("setMeshQuad() was called with an invalid vertex ID {}.", fourth));
-  }
-  if (first == second || first == third || first == fourth || second == third || second == fourth || third == fourth) {
-    throw precice::Error("The four vertex ID's are not unique. Please check that the vertices that form the quad are correct.");
-  }
+  _impl->runtimeState.checkVID("setMeshQuad()", meshNameStr, first);
+  _impl->runtimeState.checkVID("setMeshQuad()", meshNameStr, second);
+  _impl->runtimeState.checkVID("setMeshQuad()", meshNameStr, third);
+  _impl->runtimeState.checkVID("setMeshQuad()", meshNameStr, fourth);
   // no-op
 }
 
@@ -1898,13 +1603,7 @@ void Participant::setMeshQuads(
   if (ids.size() % 4 != 0) {
     throw precice::Error(precice::fmt::format("setMeshQuads() was called with {} vertices, but needs a number of vertices divisible by 4 (4 per quad).", ids.size()));
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    if (ids[i] < 0 || ids[i] >= count) {
-      throw precice::Error(precice::fmt::format("setMeshQuads() was called with an invalid vertex ID {} at index {}.", ids[i], i));
-    }
-  }
+  _impl->runtimeState.checkVIDs("setMeshQuads()", meshNameStr, ids);
   for (std::size_t i = 0; i < ids.size() / 4; ++i) {
     auto a = ids[4 * i], b = ids[4 * i + 1], c = ids[4 * i + 2], d = ids[4 * i + 3];
     if (a == b || a == c || a == d || b == c || b == d || c == d) {
@@ -1938,23 +1637,10 @@ void Participant::setMeshTetrahedron(
   if (!meshInfo.requiresConnectivity) {
     return;
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  if (first < 0 || first >= count) {
-    throw precice::Error(precice::fmt::format("setMeshTetrahedron() was called with an invalid vertex ID {}.", first));
-  }
-  if (second < 0 || second >= count) {
-    throw precice::Error(precice::fmt::format("setMeshTetrahedron() was called with an invalid vertex ID {}.", second));
-  }
-  if (third < 0 || third >= count) {
-    throw precice::Error(precice::fmt::format("setMeshTetrahedron() was called with an invalid vertex ID {}.", third));
-  }
-  if (fourth < 0 || fourth >= count) {
-    throw precice::Error(precice::fmt::format("setMeshTetrahedron() was called with an invalid vertex ID {}.", fourth));
-  }
-  if (first == second || first == third || first == fourth || second == third || second == fourth || third == fourth) {
-    throw precice::Error(precice::fmt::format("setMeshTetrahedron() was called with vertices [{}, {}, {}, {}], but some vertices are equal.", first, second, third, fourth));
-  }
+  _impl->runtimeState.checkVID("setMeshTetrahedron()", meshNameStr, first);
+  _impl->runtimeState.checkVID("setMeshTetrahedron()", meshNameStr, second);
+  _impl->runtimeState.checkVID("setMeshTetrahedron()", meshNameStr, third);
+  _impl->runtimeState.checkVID("setMeshTetrahedron()", meshNameStr, fourth);
   // no-op
 }
 
@@ -1982,13 +1668,7 @@ void Participant::setMeshTetrahedra(
   if (ids.size() % 4 != 0) {
     throw precice::Error(precice::fmt::format("setMeshTetrahedra() was called with {} vertices, but needs a number of vertices divisible by 4 (4 per tetrahedron).", ids.size()));
   }
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    if (ids[i] < 0 || ids[i] >= count) {
-      throw precice::Error(precice::fmt::format("setMeshTetrahedra() was called with an invalid vertex ID {} at index {}.", ids[i], i));
-    }
-  }
+  _impl->runtimeState.checkVIDs("setMeshTetrahedra()", meshNameStr, ids);
   // no-op
 }
 
@@ -2065,17 +1745,7 @@ void Participant::writeData(
     return;
   }
 
-  // Validate vertex IDs
-  auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-  auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    if (ids[i] < 0 || ids[i] >= count) {
-      throw precice::Error(precice::fmt::format(
-          "Cannot write data \"{}\" to mesh \"{}\" due to invalid Vertex ID at vertices[{}]. "
-          "Please make sure you only use the results from calls to setMeshVertex/Vertices().",
-          dataNameStr, meshNameStr, i));
-    }
-  }
+  _impl->runtimeState.checkVIDs("writeData()", meshNameStr, ids);
 
   // Validate data values (no NaN or Inf). Real preCICE only performs this check in debug
   // builds (PRECICE_VALIDATE_DATA is a no-op under NDEBUG), so we mirror that to avoid being
@@ -2085,11 +1755,6 @@ void Participant::writeData(
     throw precice::Error("One of the given data values is either plus or minus infinity or NaN.");
   }
 #endif
-
-  // Store written data per mesh:data pair; also keep the globally last-written
-  // data as a fallback for reads of data that is never written by this participant.
-  _impl->runtimeState.writeBuffers[meshNameStr + ":" + dataNameStr].assign(values.begin(), values.end());
-  _impl->runtimeState.lastWriteBuffer.assign(values.begin(), values.end());
 }
 
 void Participant::readData(
@@ -2174,23 +1839,32 @@ void Participant::readData(
     return;
   }
 
-  // Validate vertex IDs
-  {
-    auto countIt = _impl->runtimeState.meshVertexCounts.find(meshNameStr);
-    auto count   = (countIt != _impl->runtimeState.meshVertexCounts.end()) ? static_cast<VertexID>(countIt->second) : VertexID(0);
-    for (std::size_t i = 0; i < ids.size(); ++i) {
-      if (ids[i] < 0 || ids[i] >= count) {
-        throw precice::Error(precice::fmt::format(
-            "Cannot read data \"{}\" from mesh \"{}\" due to invalid Vertex ID at vertices[{}]. "
-            "Please make sure you only use the results from calls to setMeshVertex/Vertices().",
-            dataNameStr, meshNameStr, i));
+  _impl->runtimeState.checkVIDs("readData()", meshNameStr, ids);
+
+  auto dataDims = getDataDimensions(meshName, dataName);
+
+  auto &mesh = _impl->runtimeState.meshVertices[meshNameStr];
+  // generate read data from defined positions
+  // Set everything to 0.0 first
+  std::fill(values.begin(), values.end(), 0.0);
+  // Then evaluate expressions for defined components
+  precice::mock::expression::Variables v;
+  v.w = _impl->runtimeState.currentStep;
+  v.i = _impl->runtimeState.currentIteration;
+  v.t = _impl->runtimeState.currentTime + relativeReadTime;
+  for (int d = 0; d < dataDims; ++d) {
+    if (auto mc = _impl->mockConfig.findDataConfig(meshName, dataName, d);
+        mc) {
+      logPrecice("Evaluating {}:{} component {} using {}", meshNameStr, dataNameStr, d, mc->str);
+      for (size_t idx = 0; idx < ids.size(); ++idx) {
+        const auto &coord          = mesh.at(ids[idx]);
+        v.x                        = coord[0];
+        v.y                        = coord[1];
+        v.z                        = coord[2];
+        values[d + idx * dataDims] = mc->expression(v);
       }
     }
   }
-
-  // Like real preCICE, the read size is validated only against ids.size() * dataDims
-  // (checked above); there is no cross-check against a previous write size.
-  _impl->fillReadValues(meshNameStr, dataNameStr, values);
 }
 
 // Just-in-time mapping (experimental)
@@ -2266,10 +1940,6 @@ void Participant::writeAndMapData(
   if (values.empty()) {
     return;
   }
-
-  // Store written data like writeData does.
-  _impl->runtimeState.writeBuffers[meshNameStr + ":" + dataNameStr].assign(values.begin(), values.end());
-  _impl->runtimeState.lastWriteBuffer.assign(values.begin(), values.end());
 }
 
 void Participant::mapAndReadData(
@@ -2343,9 +2013,26 @@ void Participant::mapAndReadData(
         dataDims, nVertices, values.size(), expectedValues, dataDims, nVertices));
   }
 
-  // The cyclic echo in fillReadValues handles any size difference between the
-  // coordinates queried here and whatever was last written.
-  _impl->fillReadValues(meshNameStr, dataNameStr, values);
+  // generate JIT read data from positions
+  // Set everything to 0.0 first
+  std::fill(values.begin(), values.end(), 0.0);
+  // Then evaluate expressions for defined components
+  precice::mock::expression::Variables v;
+  v.w = _impl->runtimeState.currentStep;
+  v.i = _impl->runtimeState.currentIteration;
+  v.t = _impl->runtimeState.currentTime + relativeReadTime;
+  for (int d = 0; d < dataDims; ++d) {
+    if (auto mc = _impl->mockConfig.findDataConfig(meshName, dataName, d);
+        mc) {
+      logPrecice("Evaluating {}:{} component {} using {}", meshNameStr, dataNameStr, d, mc->str);
+      for (size_t idx = 0; idx < nVertices; ++idx) {
+        v.x                        = coordinates[idx * dim];
+        v.y                        = (dim > 1) ? coordinates[idx * dim + 1] : 0.0;
+        v.z                        = (dim > 2) ? coordinates[idx * dim + 2] : 0.0;
+        values[d + idx * dataDims] = mc->expression(v);
+      }
+    }
+  }
 }
 
 // Direct access
@@ -2420,15 +2107,17 @@ void Participant::setMeshAccessRegion(
   for (std::size_t v = 0; v < kSyntheticVertices; ++v) {
     const double raw = (kSyntheticVertices == 1) ? 0.5 : static_cast<double>(v) / (kSyntheticVertices - 1);
     const double t   = kMargin + raw * (1.0 - 2.0 * kMargin);
+
+    std::array<double, 3> coord{0.0, 0.0, 0.0};
+
     for (int d = 0; d < meshDimensions; ++d) {
       const double lo   = boundingBox[2 * d];
       const double hi   = boundingBox[2 * d + 1];
       const double frac = (d == widestDim) ? t : 0.5; // spread along widest, center the rest
-      coords.push_back(lo + frac * (hi - lo));
+      coord[d]          = (lo + frac * (hi - lo));
     }
+    _impl->runtimeState.meshVertices[meshNameStr].push_back(coord);
   }
-  _impl->runtimeState.directAccessCoords[meshNameStr] = std::move(coords);
-  _impl->runtimeState.meshVertexCounts[meshNameStr]   = kSyntheticVertices;
 }
 
 void Participant::getMeshVertexIDsAndCoordinates(
@@ -2465,14 +2154,17 @@ void Participant::getMeshVertexIDsAndCoordinates(
     throw precice::Error(precice::fmt::format("getMeshVertexIDsAndCoordinates() was called with {} vertex IDs, but the mesh contains {} vertices.", ids.size(), vertexCount));
   }
 
-  for (std::size_t i = 0; i < ids.size(); ++i) {
-    ids[i] = static_cast<VertexID>(i);
+  if (ids.empty()) {
+    return;
   }
-  auto coordIt = _impl->runtimeState.directAccessCoords.find(meshNameStr);
-  if (coordIt != _impl->runtimeState.directAccessCoords.end() && coordIt->second.size() == coordinates.size()) {
-    std::copy(coordIt->second.begin(), coordIt->second.end(), coordinates.begin());
-  } else {
-    std::fill(coordinates.begin(), coordinates.end(), 0.0);
+
+  // fill vertex ids
+  std::iota(ids.begin(), ids.end(), 0);
+
+  // copy coordinates
+  auto &coords = _impl->runtimeState.meshVertices[meshNameStr];
+  for (size_t vidx = 0; vidx < ids.size(); ++vidx) {
+    std::copy_n(coords[vidx].data(), meshDimensions, &coordinates[vidx * meshDimensions]);
   }
 }
 
@@ -2546,6 +2238,7 @@ void Participant::writeGradientData(
         "writeGradientData() was called with {} vertices and {} gradient values, but needs {} values ({} x {} x {}).",
         ids.size(), gradients.size(), ids.size() * expectedArity, ids.size(), meshDimensions, dataDimensions));
   }
+  _impl->runtimeState.checkVIDs("writeGradientData()", meshName, ids);
   // no-op
 }
 
