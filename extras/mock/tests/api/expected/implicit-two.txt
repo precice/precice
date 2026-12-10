@@ -13,53 +13,53 @@ T> isTimeWindowComplete=0
 T> getMaxTimeStepSize=1
 T> requiresWritingCheckpoint=1
 T> loop maxDt=1
-T> V read@0=10.000000,11.000000,12.000000
-T> V read@dt=10.000000,11.000000,12.000000
+T> V read@0=10.044790,11.073605,12.055090
+T> V read@dt=10.069422,11.077460,12.013557
 T> V wrote=1.000000,1.010000,1.020000,1.030000,1.040000,1.050000
 T> advance(maxDt) ok
 T> requiresReadingCheckpoint=1
 T> isTimeWindowComplete=0
 T> requiresWritingCheckpoint=0
 T> loop maxDt=1
-T> V read@0=20.000000,21.000000,22.000000
-T> V read@dt=20.000000,21.000000,22.000000
+T> V read@0=20.017867,21.073365,22.014293
+T> V read@dt=20.010452,21.001162,22.043815
 T> V wrote=2.000000,2.010000,2.020000,2.030000,2.040000,2.050000
 T> advance(maxDt) ok
 T> requiresReadingCheckpoint=1
 T> isTimeWindowComplete=0
 T> requiresWritingCheckpoint=0
 T> loop maxDt=1
-T> V read@0=30.000000,31.000000,32.000000
-T> V read@dt=30.000000,31.000000,32.000000
+T> V read@0=30.029791,31.072238,32.008843
+T> V read@dt=30.005039,31.039840,32.001993
 T> V wrote=3.000000,3.010000,3.020000,3.030000,3.040000,3.050000
 T> advance(maxDt) ok
 T> requiresReadingCheckpoint=0
 T> isTimeWindowComplete=1
 T> requiresWritingCheckpoint=1
 T> loop maxDt=1
-T> V read@0=110.000000,111.000000,112.000000
-T> V read@dt=110.000000,111.000000,112.000000
+T> V read@0=110.026166,111.022175,112.066446
+T> V read@dt=110.080030,111.088843,112.010570
 T> V wrote=4.000000,4.010000,4.020000,4.030000,4.040000,4.050000
 T> advance(maxDt) ok
 T> requiresReadingCheckpoint=1
 T> isTimeWindowComplete=0
 T> requiresWritingCheckpoint=0
 T> loop maxDt=1
-T> V read@0=120.000000,121.000000,122.000000
-T> V read@dt=120.000000,121.000000,122.000000
+T> V read@0=120.035440,121.040746,122.048433
+T> V read@dt=120.071156,121.041925,122.039180
 T> V wrote=5.000000,5.010000,5.020000,5.030000,5.040000,5.050000
 T> advance(maxDt) ok
 T> requiresReadingCheckpoint=1
 T> isTimeWindowComplete=0
 T> requiresWritingCheckpoint=0
 T> loop maxDt=1
-T> V read@0=130.000000,131.000000,132.000000
-T> V read@dt=130.000000,131.000000,132.000000
+T> V read@0=130.051253,131.087233,132.003650
+T> V read@dt=130.049331,131.041632,132.033883
 T> V wrote=6.000000,6.010000,6.020000,6.030000,6.040000,6.050000
 T> advance(maxDt) ok
 T> requiresReadingCheckpoint=0
 T> isTimeWindowComplete=1
 T> loop done, steps=6 windows=2
 T> final getMaxTimeStepSize=0
-T> V final read@0=210.000000,211.000000,212.000000
+T> V final read@0=210.029512,211.073218,212.058190
 T> finalize done
