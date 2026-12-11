@@ -1,0 +1,1 @@
+- Added a warning that preCICE prints every 30 seconds while a participant waits for the connection file of its coupling partner.
