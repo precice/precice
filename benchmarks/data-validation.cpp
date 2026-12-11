@@ -5,6 +5,9 @@
 #include "helper.hpp"
 #include "mesh/Data.hpp"
 
+
+#define UNLIKELY(x) __builtin_expect(!!(x), 0)
+
 using namespace precice;
 
 using OptBounds = std::vector<std::optional<double>>;
@@ -51,11 +54,11 @@ std::optional<VertexID> validate_naive(const mesh::Data &data, const time::Sampl
     for (int d = 0; d < dims; ++d) {
       double val = sample.values[idx + d];
       if (auto l = lower[d];
-          l && (val < l)) {
+          UNLIKELY(l && (val < l))) {
         return idx;
       }
       if (auto u = upper[d];
-          u && (val > u)) {
+          UNLIKELY(u && (val > u))) {
         return idx;
       }
     }
@@ -78,7 +81,7 @@ std::optional<VertexID> validate_simple(const mesh::Data &data, const time::Samp
   for (size_t idx = 0; idx < num; idx += dims) {
     for (int d = 0; d < dims; ++d) {
       double val = sample.values[idx + d];
-      if (val < lower[d] || val > upper[d]) {
+      if (UNLIKELY(val < lower[d] || val > upper[d])) {
         return idx;
       }
     }
@@ -103,7 +106,7 @@ std::optional<VertexID> validate_simple_d(const mesh::Data &data, const time::Sa
     double u = upper[d];
     for (size_t idx = d; idx < num; idx += dims) {
       double val = sample.values[idx];
-      if (val < l || val > u) {
+      if (UNLIKELY(val < l || val > u)) {
         return idx;
       }
     }
@@ -147,7 +150,7 @@ BENCHMARK_REGISTER_F(DataValidation, SimpleD)->ArgsProduct({{1, 2, 3, 9, 27}, {1
 ///
 
 template <int D>
-inline bool td_branchless(const mesh::Data &data, const time::Sample &sample)
+std::optional<VertexID> td_branchless(const mesh::Data &data, const time::Sample &sample)
 {
   const auto   lower = data.getLowerBound();
   const auto   upper = data.getUpperBound();
@@ -163,7 +166,7 @@ inline bool td_branchless(const mesh::Data &data, const time::Sample &sample)
     const double *p = sample.values.data() + i * D;
     for (int j = 0; j < D; ++j) {
       const double v = p[j];
-      if ((v < lo[j]) || (v > hi[j])) {
+      if (UNLIKELY((v < lo[j]) || (v > hi[j]))) {
         return i;
       }
     }
@@ -173,7 +176,7 @@ inline bool td_branchless(const mesh::Data &data, const time::Sample &sample)
 
 // Dispatch on the runtime dimension: compile-time specialization for the
 // common cases (D = 2, 3), universal fallback for every other dimension.
-inline bool td3_branchless(const mesh::Data &data, const time::Sample &sample)
+std::optional<VertexID> td3_branchless(const mesh::Data &data, const time::Sample &sample)
 {
   auto d = data.getDimensions();
   if (d == 1)
