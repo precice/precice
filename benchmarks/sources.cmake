@@ -5,6 +5,7 @@
 target_sources(precice-bench
     PRIVATE
     benchmarks/bb.cpp
+    benchmarks/data-validation.cpp
     benchmarks/helper.hpp
     benchmarks/main.cpp
     benchmarks/mesh-index.cpp
