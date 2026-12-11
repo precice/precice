@@ -18,14 +18,15 @@ public:
   size_t ndoubles;
   size_t nbytes;
 
-  int d = 3;
+  int d;
 
   void SetUp(const benchmark::State &state) override
   {
+    d       = state.range(0);
+    npoints = state.range(1);
+
     std::vector<std::optional<double>> lower(d, 0.1);
     std::vector<std::optional<double>> upper(d, 0.9);
-
-    npoints  = state.range(0);
     ndoubles = npoints * d;
     nbytes   = ndoubles * sizeof(double);
     data     = mesh::Data{"test", 0, d, d, 1, lower, upper};
@@ -263,7 +264,7 @@ BENCHMARK_DEFINE_F(DataValidation, Naive)(benchmark::State &state)
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, Naive)->Arg(100000);
+BENCHMARK_REGISTER_F(DataValidation, Naive)->ArgsProduct({{1, 2, 3, 9, 27}, {100, 10000, 1000000}});
 
 BENCHMARK_DEFINE_F(DataValidation, Simple)(benchmark::State &state)
 {
@@ -274,7 +275,7 @@ BENCHMARK_DEFINE_F(DataValidation, Simple)(benchmark::State &state)
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, Simple)->Arg(100000);
+BENCHMARK_REGISTER_F(DataValidation, Simple)->ArgsProduct({{1, 2, 3, 9, 27}, {100, 10000, 1000000}});
 
 BENCHMARK_DEFINE_F(DataValidation, SimpleBL)(benchmark::State &state)
 {
@@ -285,7 +286,7 @@ BENCHMARK_DEFINE_F(DataValidation, SimpleBL)(benchmark::State &state)
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, SimpleBL)->Arg(100000);
+BENCHMARK_REGISTER_F(DataValidation, SimpleBL)->ArgsProduct({{1, 2, 3, 9, 27}, {100, 10000, 1000000}});
 
 BENCHMARK_DEFINE_F(DataValidation, SimpleD)(benchmark::State &state)
 {
@@ -296,7 +297,7 @@ BENCHMARK_DEFINE_F(DataValidation, SimpleD)(benchmark::State &state)
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, SimpleD)->Arg(100000);
+BENCHMARK_REGISTER_F(DataValidation, SimpleD)->ArgsProduct({{1, 2, 3, 9, 27}, {100, 10000, 1000000}});
 
 BENCHMARK_DEFINE_F(DataValidation, SimpleDBL)(benchmark::State &state)
 {
@@ -307,7 +308,7 @@ BENCHMARK_DEFINE_F(DataValidation, SimpleDBL)(benchmark::State &state)
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, SimpleDBL)->Arg(100000);
+BENCHMARK_REGISTER_F(DataValidation, SimpleDBL)->ArgsProduct({{1, 2, 3, 9, 27}, {100, 10000, 1000000}});
 
 BENCHMARK_DEFINE_F(DataValidation, ScanP)(benchmark::State &state)
 {
@@ -318,7 +319,7 @@ BENCHMARK_DEFINE_F(DataValidation, ScanP)(benchmark::State &state)
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, ScanP)->Arg(100000);
+BENCHMARK_REGISTER_F(DataValidation, ScanP)->ArgsProduct({{1, 2, 3, 9, 27}, {100, 10000, 1000000}});
 
 BENCHMARK_DEFINE_F(DataValidation, ScanI)(benchmark::State &state)
 {
@@ -329,7 +330,7 @@ BENCHMARK_DEFINE_F(DataValidation, ScanI)(benchmark::State &state)
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, ScanI)->Arg(100000);
+BENCHMARK_REGISTER_F(DataValidation, ScanI)->ArgsProduct({{1, 2, 3, 9, 27}, {100, 10000, 1000000}});
 
 ///
 
@@ -440,7 +441,7 @@ BENCHMARK_DEFINE_F(DataValidation, Branchless)(benchmark::State &state)
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, Branchless)->Arg(100000);
+BENCHMARK_REGISTER_F(DataValidation, Branchless)->ArgsProduct({{1, 2, 3, 9, 27}, {100, 10000, 1000000}});
 
 BENCHMARK_DEFINE_F(DataValidation, TDBranchless)(benchmark::State &state)
 {
@@ -451,4 +452,4 @@ BENCHMARK_DEFINE_F(DataValidation, TDBranchless)(benchmark::State &state)
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, TDBranchless)->Arg(100000);
+BENCHMARK_REGISTER_F(DataValidation, TDBranchless)->ArgsProduct({{1, 2, 3, 9, 27}, {100, 10000, 1000000}});
