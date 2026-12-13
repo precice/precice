@@ -433,7 +433,9 @@ void ParticipantConfiguration::finishParticipantConfiguration(
   // This for loop transforms the MappingConfiguration::ConfiguredMappings
   // into a MappingContext
   using ConfMapping = mapping::MappingConfiguration::ConfiguredMapping;
-  for (const ConfMapping &confMapping : _mappingConfig->mappings()) {
+  // FIX: Only instantiate deferred RBF mappings for the participant currently being configured
+  const bool isCurrentParticipant = (context.name == participant->getName());
+  for (ConfMapping confMapping : _mappingConfig->mappings()) {
 
     checkIllDefinedMappings(confMapping, participant);
 
@@ -465,7 +467,12 @@ void ParticipantConfiguration::finishParticipantConfiguration(
                     participant->getName(), toMesh, toMesh);
     }
 
-    if (context.size > 1 && context.name == participant->getName()) {
+    // FIX: Instantiate deferred RBF mappings only for the owning participant
+    if (confMapping.requiresBasisFunction && isCurrentParticipant) {
+      _mappingConfig->finishRBFConfiguration(confMapping);
+    }
+
+    if (context.size > 1 && isCurrentParticipant) {
       if ((confMapping.direction == mapping::MappingConfiguration::WRITE &&
            confMapping.mapping->getConstraint() == mapping::Mapping::CONSISTENT) ||
           (confMapping.direction == mapping::MappingConfiguration::READ &&
@@ -477,7 +484,12 @@ void ParticipantConfiguration::finishParticipantConfiguration(
       }
     }
 
-    PRECICE_CHECK(!confMapping.mapping->isScaledConsistent() || !(confMapping.fromMesh->isJustInTime() || confMapping.toMesh->isJustInTime()),
+    // FIX: Check scaled-consistent safely without dereferencing nullptr for non-owning participants' RBF mappings
+    const bool isScaledConsistent = confMapping.mapping
+                                        ? confMapping.mapping->isScaledConsistent()
+                                        : (confMapping.constraint == mapping::Mapping::SCALED_CONSISTENT_SURFACE ||
+                                           confMapping.constraint == mapping::Mapping::SCALED_CONSISTENT_VOLUME);
+    PRECICE_CHECK(!isScaledConsistent || !(confMapping.fromMesh->isJustInTime() || confMapping.toMesh->isJustInTime()),
                   "The just-in-time mapping from mesh \"{}\" to mesh \"{}\" was configured with a scaled-consistent constraint. A scaled-consistent constraint is not implemented for just-in-time mappings in preCICE.", confMapping.fromMesh->getName(), confMapping.toMesh->getName());
 
     // We disable the geometric filter for any kernel method, as the default safety factor is not reliable enough to provide a robust
@@ -495,6 +507,12 @@ void ParticipantConfiguration::finishParticipantConfiguration(
           participant->receivedMeshContext(toMesh).geoFilter = partition::ReceivedPartition::GeometricFilter::NO_FILTER;
         }
       }
+    }
+
+    // FIX: Skip creating MappingContext for deferred RBF mappings on non-owning participants
+    // so we don't dereference a null mapping pointer below.
+    if (!confMapping.mapping) {
+      continue;
     }
 
     // Now we create the mappingContext, which will be stored permanently
