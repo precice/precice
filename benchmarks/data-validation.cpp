@@ -379,6 +379,11 @@ std::optional<VertexID> validate_selective(const mesh::Data &data, const time::S
     return validate_ct_blocked<3>(data, sample);
   }
 
+  const auto n = sample.values.size() / sample.dataDims;
+  if (n <= 200) {
+    return validate_rt_douter(data, sample);
+  }
+
   return validate_rt_blocked(data, sample);
 }
 
