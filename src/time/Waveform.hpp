@@ -21,10 +21,13 @@ public:
    * This Storage is used in the context of Waveform relaxation where samples in time are provided.
    */
   Waveform();
+  Waveform(const Waveform &other) = default;
+  Waveform(Waveform &&other)      = default;
 
   Waveform(int interpolationDegree);
 
   Waveform &operator=(const Waveform &other);
+  Waveform &operator=(Waveform &&other) = default;
 
   /**
    * @brief Store Sample at a specific time.
