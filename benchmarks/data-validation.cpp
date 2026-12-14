@@ -52,7 +52,7 @@ static void ValidationArgs(benchmark::Benchmark *b)
                   {100, 1000, 10000, 10000, 1000000}});
 }
 
-std::optional<VertexID> validate_simple_dinner(const mesh::Data &data, const time::Sample &sample)
+std::optional<VertexID> validate_rt_dinner(const mesh::Data &data, const time::Sample &sample)
 {
   std::vector<double> upper, lower;
   for (auto u : data.getUpperBound()) {
@@ -75,7 +75,7 @@ std::optional<VertexID> validate_simple_dinner(const mesh::Data &data, const tim
   return {};
 }
 
-std::optional<VertexID> validate_simple_douter(const mesh::Data &data, const time::Sample &sample)
+std::optional<VertexID> validate_rt_douter(const mesh::Data &data, const time::Sample &sample)
 {
   const int    dims = data.getDimensions();
   const size_t num  = sample.values.size();
@@ -92,7 +92,7 @@ std::optional<VertexID> validate_simple_douter(const mesh::Data &data, const tim
   return {};
 }
 
-std::optional<VertexID> validate_blocked(const mesh::Data &data, const time::Sample &sample)
+std::optional<VertexID> validate_rt_blocked(const mesh::Data &data, const time::Sample &sample)
 {
   std::vector<double> upper, lower;
   for (auto u : data.getUpperBound()) {
@@ -138,38 +138,38 @@ std::optional<VertexID> validate_blocked(const mesh::Data &data, const time::Sam
   return {};
 }
 
-BENCHMARK_DEFINE_F(DataValidation, DInner)(benchmark::State &state)
+BENCHMARK_DEFINE_F(DataValidation, RDInner)(benchmark::State &state)
 {
   for (auto _ : state) {
-    auto res = validate_simple_dinner(*data, *sample);
+    auto res = validate_rt_dinner(*data, *sample);
     benchmark::DoNotOptimize(res);
   }
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, DInner)->Apply(ValidationArgs);
+BENCHMARK_REGISTER_F(DataValidation, RDInner)->Apply(ValidationArgs);
 
-BENCHMARK_DEFINE_F(DataValidation, DOuter)(benchmark::State &state)
+BENCHMARK_DEFINE_F(DataValidation, RDOuter)(benchmark::State &state)
 {
   for (auto _ : state) {
-    auto res = validate_simple_douter(*data, *sample);
+    auto res = validate_rt_douter(*data, *sample);
     benchmark::DoNotOptimize(res);
   }
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, DOuter)->Apply(ValidationArgs);
+BENCHMARK_REGISTER_F(DataValidation, RDOuter)->Apply(ValidationArgs);
 
-BENCHMARK_DEFINE_F(DataValidation, Blocked)(benchmark::State &state)
+BENCHMARK_DEFINE_F(DataValidation, RBlocked)(benchmark::State &state)
 {
   for (auto _ : state) {
-    auto res = validate_blocked(*data, *sample);
+    auto res = validate_rt_blocked(*data, *sample);
     benchmark::DoNotOptimize(res);
   }
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, Blocked)->Apply(ValidationArgs);
+BENCHMARK_REGISTER_F(DataValidation, RBlocked)->Apply(ValidationArgs);
 
 #if 0
 
