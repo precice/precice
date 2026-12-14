@@ -1,10 +1,13 @@
 #include <benchmark/benchmark.h>
+#include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <numeric>
 #include <random>
+#include <vector>
 
 #include "helper.hpp"
 #include "mesh/Data.hpp"
-
 
 #define UNLIKELY(x) __builtin_expect(!!(x), 0)
 
@@ -43,30 +46,13 @@ public:
   }
 };
 
-std::optional<VertexID> validate_naive(const mesh::Data &data, const time::Sample &sample)
+static void ValidationArgs(benchmark::Benchmark *b)
 {
-  auto upper = data.getUpperBound();
-  auto lower = data.getLowerBound();
-
-  const int    dims = data.getDimensions();
-  const size_t num  = sample.values.size();
-  for (size_t idx = 0; idx < num; idx += dims) {
-    for (int d = 0; d < dims; ++d) {
-      double val = sample.values[idx + d];
-      if (auto l = lower[d];
-          UNLIKELY(l && (val < l))) {
-        return idx;
-      }
-      if (auto u = upper[d];
-          UNLIKELY(u && (val > u))) {
-        return idx;
-      }
-    }
-  }
-  return {};
+  b->ArgsProduct({{1, 2, 3, 9, 27},
+                  {100, 1000, 10000, 10000, 1000000}});
 }
 
-std::optional<VertexID> validate_simple(const mesh::Data &data, const time::Sample &sample)
+std::optional<VertexID> validate_simple_dinner(const mesh::Data &data, const time::Sample &sample)
 {
   std::vector<double> upper, lower;
   for (auto u : data.getUpperBound()) {
@@ -89,21 +75,13 @@ std::optional<VertexID> validate_simple(const mesh::Data &data, const time::Samp
   return {};
 }
 
-std::optional<VertexID> validate_simple_d(const mesh::Data &data, const time::Sample &sample)
+std::optional<VertexID> validate_simple_douter(const mesh::Data &data, const time::Sample &sample)
 {
-  std::vector<double> upper, lower;
-  for (auto u : data.getUpperBound()) {
-    upper.push_back(u.value_or(std::numeric_limits<double>::infinity()));
-  }
-  for (auto l : data.getLowerBound()) {
-    lower.push_back(l.value_or(-std::numeric_limits<double>::infinity()));
-  }
-
   const int    dims = data.getDimensions();
   const size_t num  = sample.values.size();
   for (int d = 0; d < dims; ++d) {
-    double l = lower[d];
-    double u = upper[d];
+    double l = data.getLowerBound()[d].value_or(-std::numeric_limits<double>::infinity());
+    double u = data.getUpperBound()[d].value_or(std::numeric_limits<double>::infinity());
     for (size_t idx = d; idx < num; idx += dims) {
       double val = sample.values[idx];
       if (UNLIKELY(val < l || val > u)) {
@@ -114,38 +92,87 @@ std::optional<VertexID> validate_simple_d(const mesh::Data &data, const time::Sa
   return {};
 }
 
-BENCHMARK_DEFINE_F(DataValidation, Naive)(benchmark::State &state)
+std::optional<VertexID> validate_blocked(const mesh::Data &data, const time::Sample &sample)
+{
+  std::vector<double> upper, lower;
+  for (auto u : data.getUpperBound()) {
+    upper.push_back(u.value_or(std::numeric_limits<double>::infinity()));
+  }
+  for (auto l : data.getLowerBound()) {
+    lower.push_back(l.value_or(-std::numeric_limits<double>::infinity()));
+  }
+
+  // Blocks without an early exit let the compiler vectorize the loop.
+  constexpr std::size_t block = 32;
+  const std::size_t     d     = data.getDimensions();
+
+  // Repeat the bounds so that each block aligns with them.
+  const std::size_t   period = std::lcm(d, block);
+  std::vector<double> l(period), h(period);
+  for (std::size_t k = 0; k < period; ++k) {
+    l[k] = lower[k % d];
+    h[k] = upper[k % d];
+  }
+
+  const std::size_t total = sample.values.size();
+  const double     *datap = sample.values.data();
+  std::size_t       i = 0, k = 0;
+  for (; total - i >= block; i += block) {
+    std::uint64_t bad = 0;
+    for (std::size_t j = 0; j < block; ++j) {
+      bad |= static_cast<uint64_t>(datap[i + j] < l[k + j]) | static_cast<uint64_t>(datap[i + j] > h[k + j]);
+    }
+
+    if (bad)
+      break;
+    k += block;
+    if (k == period)
+      k = 0;
+  }
+
+  // Find the exact point.
+  for (; i < total; ++i)
+    if (datap[i] < lower[i % d] || datap[i] > upper[i % d]) {
+      return i / d;
+    }
+  return {};
+}
+
+BENCHMARK_DEFINE_F(DataValidation, DInner)(benchmark::State &state)
 {
   for (auto _ : state) {
-    auto res = validate_naive(*data, *sample);
+    auto res = validate_simple_dinner(*data, *sample);
     benchmark::DoNotOptimize(res);
   }
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, Naive)->ArgsProduct({{1, 2, 3, 9, 27}, {100, 10000, 1000000}});
+BENCHMARK_REGISTER_F(DataValidation, DInner)->Apply(ValidationArgs);
 
-BENCHMARK_DEFINE_F(DataValidation, Simple)(benchmark::State &state)
+BENCHMARK_DEFINE_F(DataValidation, DOuter)(benchmark::State &state)
 {
   for (auto _ : state) {
-    auto res = validate_simple(*data, *sample);
+    auto res = validate_simple_douter(*data, *sample);
     benchmark::DoNotOptimize(res);
   }
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, Simple)->ArgsProduct({{1, 2, 3, 9, 27}, {100, 10000, 1000000}});
+BENCHMARK_REGISTER_F(DataValidation, DOuter)->Apply(ValidationArgs);
 
-BENCHMARK_DEFINE_F(DataValidation, SimpleD)(benchmark::State &state)
+BENCHMARK_DEFINE_F(DataValidation, Blocked)(benchmark::State &state)
 {
   for (auto _ : state) {
-    auto res = validate_simple_d(*data, *sample);
+    auto res = validate_blocked(*data, *sample);
     benchmark::DoNotOptimize(res);
   }
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, SimpleD)->ArgsProduct({{1, 2, 3, 9, 27}, {100, 10000, 1000000}});
+BENCHMARK_REGISTER_F(DataValidation, Blocked)->Apply(ValidationArgs);
+
+#if 0
+
 
 ///
 
@@ -201,4 +228,6 @@ BENCHMARK_DEFINE_F(DataValidation, CompileTime)(benchmark::State &state)
   state.SetBytesProcessed(state.iterations() * nbytes);
 }
 
-BENCHMARK_REGISTER_F(DataValidation, CompileTime)->ArgsProduct({{1, 2, 3, 9, 27}, {100, 10000, 1000000}});
+BENCHMARK_REGISTER_F(DataValidation, CompileTime)->Apply(ValidationArgs);
+
+#endif
