@@ -9,8 +9,6 @@
 #include "helper.hpp"
 #include "mesh/Data.hpp"
 
-#define UNLIKELY(x) __builtin_expect(!!(x), 0)
-
 using namespace precice;
 
 using OptBounds = std::vector<std::optional<double>>;
@@ -28,6 +26,9 @@ public:
 
   void SetUp(const benchmark::State &state) override
   {
+    if (state.thread_index() > 0)
+      return;
+
     d       = state.range(0);
     npoints = state.range(1);
 
@@ -48,8 +49,12 @@ public:
 
 static void ValidationArgs(benchmark::Benchmark *b)
 {
-  b->ArgsProduct({{1, 2, 3, 9, 27},
-                  {100, 1000, 10000, 10000, 1000000}});
+  b->ArgsProduct({
+      {1, 2, 3, 9},                           // dimensions
+      {100, 200, 1000, 10000, 10000, 1000000} // points
+  });
+  b->MinTime(1);
+  // b->Threads(12);
 }
 
 std::optional<VertexID> validate_rt_dinner(const mesh::Data &data, const time::Sample &sample)
@@ -67,12 +72,51 @@ std::optional<VertexID> validate_rt_dinner(const mesh::Data &data, const time::S
   for (size_t idx = 0; idx < num; idx += dims) {
     for (int d = 0; d < dims; ++d) {
       double val = sample.values[idx + d];
-      if (UNLIKELY(val < lower[d] || val > upper[d])) {
+      if (val < lower[d] || val > upper[d]) {
         return idx;
       }
     }
   }
   return {};
+}
+
+template <size_t D>
+std::optional<VertexID> validate_ct_dinner(const mesh::Data &data, const time::Sample &sample)
+{
+  std::array<double, D> upper, lower;
+  for (size_t d = 0; d < D; ++d) {
+    upper[d] = data.getUpperBound()[d].value_or(std::numeric_limits<double>::infinity());
+    lower[d] = data.getLowerBound()[d].value_or(-std::numeric_limits<double>::infinity());
+  }
+
+  const size_t num = sample.values.size();
+  for (size_t idx = 0; idx < num; idx += D) {
+    for (size_t d = 0; d < D; ++d) {
+      double val = sample.values[idx + d];
+      if (val < lower[d] || val > upper[d]) {
+        return idx;
+      }
+    }
+  }
+  return {};
+}
+
+std::optional<VertexID> validate_ct_dinner(const mesh::Data &data, const time::Sample &sample)
+{
+  switch (data.getDimensions()) {
+  case 1:
+    return validate_ct_dinner<1>(data, sample);
+  case 2:
+    return validate_ct_dinner<2>(data, sample);
+  case 3:
+    return validate_ct_dinner<3>(data, sample);
+  case 9:
+    return validate_ct_dinner<9>(data, sample);
+  case 27:
+    return validate_ct_dinner<27>(data, sample);
+  default:
+    throw std::runtime_error{"Not impl"};
+  }
 }
 
 std::optional<VertexID> validate_rt_douter(const mesh::Data &data, const time::Sample &sample)
@@ -84,12 +128,47 @@ std::optional<VertexID> validate_rt_douter(const mesh::Data &data, const time::S
     double u = data.getUpperBound()[d].value_or(std::numeric_limits<double>::infinity());
     for (size_t idx = d; idx < num; idx += dims) {
       double val = sample.values[idx];
-      if (UNLIKELY(val < l || val > u)) {
+      if (val < l || val > u) {
         return idx;
       }
     }
   }
   return {};
+}
+
+template <size_t D>
+std::optional<VertexID> validate_ct_douter(const mesh::Data &data, const time::Sample &sample)
+{
+  const size_t num = sample.values.size();
+  for (size_t d = 0; d < D; ++d) {
+    double l = data.getLowerBound()[d].value_or(-std::numeric_limits<double>::infinity());
+    double u = data.getUpperBound()[d].value_or(std::numeric_limits<double>::infinity());
+    for (size_t idx = d; idx < num; idx += D) {
+      double val = sample.values[idx];
+      if (val < l || val > u) {
+        return idx;
+      }
+    }
+  }
+  return {};
+}
+
+std::optional<VertexID> validate_ct_douter(const mesh::Data &data, const time::Sample &sample)
+{
+  switch (data.getDimensions()) {
+  case 1:
+    return validate_ct_douter<1>(data, sample);
+  case 2:
+    return validate_ct_douter<2>(data, sample);
+  case 3:
+    return validate_ct_douter<3>(data, sample);
+  case 9:
+    return validate_ct_douter<9>(data, sample);
+  case 27:
+    return validate_ct_douter<27>(data, sample);
+  default:
+    throw std::runtime_error{"Not impl"};
+  }
 }
 
 std::optional<VertexID> validate_rt_blocked(const mesh::Data &data, const time::Sample &sample)
@@ -125,9 +204,8 @@ std::optional<VertexID> validate_rt_blocked(const mesh::Data &data, const time::
 
     if (bad)
       break;
-    k += block;
-    if (k == period)
-      k = 0;
+
+    k = (k + block) * ((k + block) != period);
   }
 
   // Find the exact point.
@@ -138,16 +216,92 @@ std::optional<VertexID> validate_rt_blocked(const mesh::Data &data, const time::
   return {};
 }
 
+template <size_t D>
+std::optional<VertexID> validate_ct_blocked(const mesh::Data &data, const time::Sample &sample)
+{
+  std::array<double, D> upper, lower;
+  for (size_t d = 0; d < D; ++d) {
+    upper[d] = data.getUpperBound()[d].value_or(std::numeric_limits<double>::infinity());
+    lower[d] = data.getLowerBound()[d].value_or(-std::numeric_limits<double>::infinity());
+  }
+
+  // Blocks without an early exit let the compiler vectorize the loop.
+  constexpr std::size_t block = 32;
+
+  // Repeat the bounds so that each block aligns with them.
+  constexpr std::size_t period = std::lcm(D, block);
+  std::vector<double>   l(period), h(period);
+  for (std::size_t k = 0; k < period; ++k) {
+    l[k] = lower[k % D];
+    h[k] = upper[k % D];
+  }
+
+  const std::size_t total = sample.values.size();
+  const double     *datap = sample.values.data();
+  std::size_t       i = 0, k = 0;
+  for (; total - i >= block; i += block) {
+    std::uint64_t bad = 0;
+    for (std::size_t j = 0; j < block; ++j) {
+      bad |= static_cast<uint64_t>(datap[i + j] < l[k + j]) | static_cast<uint64_t>(datap[i + j] > h[k + j]);
+    }
+
+    if (bad)
+      break;
+
+    k = (k + block) * ((k + block) != period);
+  }
+
+  // Find the exact point.
+  for (; i < total; ++i)
+    if (datap[i] < lower[i % D] || datap[i] > upper[i % D]) {
+      return i / D;
+    }
+  return {};
+}
+
+std::optional<VertexID> validate_ct_blocked(const mesh::Data &data, const time::Sample &sample)
+{
+  switch (data.getDimensions()) {
+  case 1:
+    return validate_ct_blocked<1>(data, sample);
+  case 2:
+    return validate_ct_blocked<2>(data, sample);
+  case 3:
+    return validate_ct_blocked<3>(data, sample);
+  case 9:
+    return validate_ct_blocked<9>(data, sample);
+  case 27:
+    return validate_ct_blocked<27>(data, sample);
+  default:
+    throw std::runtime_error{"Not impl"};
+  }
+}
+
 BENCHMARK_DEFINE_F(DataValidation, RDInner)(benchmark::State &state)
 {
   for (auto _ : state) {
     auto res = validate_rt_dinner(*data, *sample);
     benchmark::DoNotOptimize(res);
   }
-  state.SetBytesProcessed(state.iterations() * nbytes);
+  if (state.thread_index() == 0) {
+    state.SetBytesProcessed(state.iterations() * nbytes);
+  }
 }
 
 BENCHMARK_REGISTER_F(DataValidation, RDInner)->Apply(ValidationArgs);
+
+BENCHMARK_DEFINE_F(DataValidation, CDInner)(benchmark::State &state)
+{
+  for (auto _ : state) {
+    std::optional<int> res = validate_ct_dinner(*data, *sample);
+    benchmark::DoNotOptimize(res);
+  }
+  if (state.thread_index() == 0) {
+    state.SetBytesProcessed(state.iterations() * nbytes);
+  }
+}
+
+BENCHMARK_REGISTER_F(DataValidation, CDInner)->Apply(ValidationArgs);
 
 BENCHMARK_DEFINE_F(DataValidation, RDOuter)(benchmark::State &state)
 {
@@ -155,10 +309,25 @@ BENCHMARK_DEFINE_F(DataValidation, RDOuter)(benchmark::State &state)
     auto res = validate_rt_douter(*data, *sample);
     benchmark::DoNotOptimize(res);
   }
-  state.SetBytesProcessed(state.iterations() * nbytes);
+  if (state.thread_index() == 0) {
+    state.SetBytesProcessed(state.iterations() * nbytes);
+  }
 }
 
 BENCHMARK_REGISTER_F(DataValidation, RDOuter)->Apply(ValidationArgs);
+
+BENCHMARK_DEFINE_F(DataValidation, CDOuter)(benchmark::State &state)
+{
+  for (auto _ : state) {
+    std::optional<int> res = validate_ct_douter(*data, *sample);
+    benchmark::DoNotOptimize(res);
+  }
+  if (state.thread_index() == 0) {
+    state.SetBytesProcessed(state.iterations() * nbytes);
+  }
+}
+
+BENCHMARK_REGISTER_F(DataValidation, CDOuter)->Apply(ValidationArgs);
 
 BENCHMARK_DEFINE_F(DataValidation, RBlocked)(benchmark::State &state)
 {
@@ -166,68 +335,52 @@ BENCHMARK_DEFINE_F(DataValidation, RBlocked)(benchmark::State &state)
     auto res = validate_rt_blocked(*data, *sample);
     benchmark::DoNotOptimize(res);
   }
-  state.SetBytesProcessed(state.iterations() * nbytes);
+  if (state.thread_index() == 0) {
+    state.SetBytesProcessed(state.iterations() * nbytes);
+  }
 }
 
 BENCHMARK_REGISTER_F(DataValidation, RBlocked)->Apply(ValidationArgs);
 
-#if 0
-
-
-///
-
-template <int D>
-std::optional<VertexID> td_branchless(const mesh::Data &data, const time::Sample &sample)
-{
-  const auto   lower = data.getLowerBound();
-  const auto   upper = data.getUpperBound();
-  const size_t n     = sample.values.size() / D;
-
-  std::array<double, D> lo, hi;
-  for (int j = 0; j < D; ++j) {
-    lo[j] = lower[j].value_or(-std::numeric_limits<double>::infinity());
-    hi[j] = upper[j].value_or(std::numeric_limits<double>::infinity());
-  }
-
-  for (std::size_t i = 0; i < n; ++i) {
-    const double *p = sample.values.data() + i * D;
-    for (int j = 0; j < D; ++j) {
-      const double v = p[j];
-      if (UNLIKELY((v < lo[j]) || (v > hi[j]))) {
-        return i;
-      }
-    }
-  }
-  return {};
-}
-
-// Dispatch on the runtime dimension: compile-time specialization for the
-// common cases (D = 2, 3), universal fallback for every other dimension.
-std::optional<VertexID> td3_branchless(const mesh::Data &data, const time::Sample &sample)
-{
-  auto d = data.getDimensions();
-  if (d == 1)
-    return td_branchless<1>(data, sample);
-  if (d == 2)
-    return td_branchless<2>(data, sample);
-  if (d == 3)
-    return td_branchless<3>(data, sample);
-  if (d == 9)
-    return td_branchless<9>(data, sample);
-  if (d == 27)
-    return td_branchless<27>(data, sample);
-  throw std::runtime_error{"not impl"};
-}
-
-BENCHMARK_DEFINE_F(DataValidation, CompileTime)(benchmark::State &state)
+BENCHMARK_DEFINE_F(DataValidation, CBlocked)(benchmark::State &state)
 {
   for (auto _ : state) {
-    auto res = td3_branchless(*data, *sample);
+    std::optional<int> res = validate_ct_blocked<1>(*data, *sample);
     benchmark::DoNotOptimize(res);
   }
-  state.SetBytesProcessed(state.iterations() * nbytes);
+  if (state.thread_index() == 0) {
+    state.SetBytesProcessed(state.iterations() * nbytes);
+  }
 }
 
-BENCHMARK_REGISTER_F(DataValidation, CompileTime)->Apply(ValidationArgs);
+BENCHMARK_REGISTER_F(DataValidation, CBlocked)->Apply(ValidationArgs);
 
-#endif
+std::optional<VertexID> validate_selective(const mesh::Data &data, const time::Sample &sample)
+{
+  const auto d = sample.dataDims;
+
+  if (d == 1) {
+    return validate_ct_blocked<1>(data, sample);
+  }
+  if (d == 2) {
+    return validate_ct_blocked<2>(data, sample);
+  }
+  if (d == 3) {
+    return validate_ct_blocked<3>(data, sample);
+  }
+
+  return validate_rt_blocked(data, sample);
+}
+
+BENCHMARK_DEFINE_F(DataValidation, Selective)(benchmark::State &state)
+{
+  for (auto _ : state) {
+    std::optional<int> res = validate_selective(*data, *sample);
+    benchmark::DoNotOptimize(res);
+  }
+  if (state.thread_index() == 0) {
+    state.SetBytesProcessed(state.iterations() * nbytes);
+  }
+}
+
+BENCHMARK_REGISTER_F(DataValidation, Selective)->Apply(ValidationArgs);
