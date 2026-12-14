@@ -15,33 +15,35 @@ using OptBounds = std::vector<std::optional<double>>;
 
 class DataValidation : public benchmark::Fixture {
 public:
+  // test inputs
   std::optional<mesh::Data>   data;
   std::optional<time::Sample> sample;
 
+  // convenience info
   size_t npoints;
   size_t ndoubles;
   size_t nbytes;
-
-  int d;
+  int    d;
 
   void SetUp(const benchmark::State &state) override
   {
     if (state.thread_index() > 0)
       return;
 
-    d       = state.range(0);
-    npoints = state.range(1);
-
-    std::vector<std::optional<double>> lower(d, 0.1);
-    std::vector<std::optional<double>> upper(d, 0.9);
+    d        = state.range(0);
+    npoints  = state.range(1);
     ndoubles = npoints * d;
     nbytes   = ndoubles * sizeof(double);
-    data     = mesh::Data{"test", 0, d, d, 1, lower, upper};
+
+    // We test the case of "everything ok".
+    // Data is all within bounds of 0.1 and 0.9
+    std::vector<std::optional<double>> lower(d, 0.1);
+    std::vector<std::optional<double>> upper(d, 0.9);
+    data = mesh::Data{"test", 0, d, d, 1, lower, upper};
 
     std::random_device                     r;
     std::default_random_engine             e1(r());
     std::uniform_real_distribution<double> dist(0.1, 0.9);
-
     sample = time::Sample(d, npoints);
     std::generate(sample->values.begin(), sample->values.end(), [&dist, &e1] { return dist(e1); });
   }
@@ -57,6 +59,7 @@ static void ValidationArgs(benchmark::Benchmark *b)
   // b->Threads(12);
 }
 
+/// runtime dimension and inner dimension loop
 std::optional<VertexID> validate_rt_dinner(const mesh::Data &data, const time::Sample &sample)
 {
   std::vector<double> upper, lower;
@@ -80,6 +83,7 @@ std::optional<VertexID> validate_rt_dinner(const mesh::Data &data, const time::S
   return {};
 }
 
+/// compile time dimension and inner dimension loop
 template <size_t D>
 std::optional<VertexID> validate_ct_dinner(const mesh::Data &data, const time::Sample &sample)
 {
@@ -119,6 +123,7 @@ std::optional<VertexID> validate_ct_dinner(const mesh::Data &data, const time::S
   }
 }
 
+/// runtime dimension and outer dimension loop
 std::optional<VertexID> validate_rt_douter(const mesh::Data &data, const time::Sample &sample)
 {
   const int    dims = data.getDimensions();
@@ -136,6 +141,7 @@ std::optional<VertexID> validate_rt_douter(const mesh::Data &data, const time::S
   return {};
 }
 
+/// compile time dimension and outer dimension loop
 template <size_t D>
 std::optional<VertexID> validate_ct_douter(const mesh::Data &data, const time::Sample &sample)
 {
@@ -171,6 +177,7 @@ std::optional<VertexID> validate_ct_douter(const mesh::Data &data, const time::S
   }
 }
 
+/// runtime dimension and blocked loop with vectorization
 std::optional<VertexID> validate_rt_blocked(const mesh::Data &data, const time::Sample &sample)
 {
   std::vector<double> upper, lower;
@@ -195,20 +202,26 @@ std::optional<VertexID> validate_rt_blocked(const mesh::Data &data, const time::
 
   const std::size_t total = sample.values.size();
   const double     *datap = sample.values.data();
-  std::size_t       i = 0, k = 0;
+
+  std::size_t i = 0, k = 0;
   for (; total - i >= block; i += block) {
     std::uint64_t bad = 0;
+
+    // Check entire block for violating bound.
     for (std::size_t j = 0; j < block; ++j) {
       bad |= static_cast<uint64_t>(datap[i + j] < l[k + j]) | static_cast<uint64_t>(datap[i + j] > h[k + j]);
     }
 
+    // stop at the violating block
     if (bad)
       break;
 
+    // go back to start of perios k=0 if we would reach the end of the period
     k = (k + block) * ((k + block) != period);
   }
 
-  // Find the exact point.
+  // Find either exact point in the violating block (i, i+block),
+  // or in the remainder, smaller than a full block
   for (; i < total; ++i)
     if (datap[i] < lower[i % d] || datap[i] > upper[i % d]) {
       return i / d;
@@ -216,6 +229,7 @@ std::optional<VertexID> validate_rt_blocked(const mesh::Data &data, const time::
   return {};
 }
 
+/// compile time dimension and blocked loop with vectorization
 template <size_t D>
 std::optional<VertexID> validate_ct_blocked(const mesh::Data &data, const time::Sample &sample)
 {
@@ -225,10 +239,7 @@ std::optional<VertexID> validate_ct_blocked(const mesh::Data &data, const time::
     lower[d] = data.getLowerBound()[d].value_or(-std::numeric_limits<double>::infinity());
   }
 
-  // Blocks without an early exit let the compiler vectorize the loop.
-  constexpr std::size_t block = 32;
-
-  // Repeat the bounds so that each block aligns with them.
+  constexpr std::size_t block  = 32;
   constexpr std::size_t period = std::lcm(D, block);
   std::vector<double>   l(period), h(period);
   for (std::size_t k = 0; k < period; ++k) {
@@ -251,7 +262,6 @@ std::optional<VertexID> validate_ct_blocked(const mesh::Data &data, const time::
     k = (k + block) * ((k + block) != period);
   }
 
-  // Find the exact point.
   for (; i < total; ++i)
     if (datap[i] < lower[i % D] || datap[i] > upper[i % D]) {
       return i / D;
