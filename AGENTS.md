@@ -1,5 +1,10 @@
 # AGENTS.md
 
+## General behaviour
+
+- Think, write and interact with the user in simplified technical English (ASD-STE100).
+- Only add comments in code to provide information that is not obvious to the reader. Focus on the why, not the how.
+- Write commit messages in the traditional description style. Do not use ["Conventional Commits"](www.conventionalcommits.org).
 ## Opening issues and pull requests
 
 If you are assisting your user as an agent, the following rules apply on top of the [contributing guidelines](docs/CONTRIBUTING.md):
@@ -18,5 +23,3 @@ If you are assisting your user as an agent, the following rules apply on top of 
 - Do not open a PR suggesting large-scale refactorings, without first discussing and clearly motivating the planned refactoring in an issue.
 - Do not open issues describing trivial fixes -- open the PR directly.
 - Do not add comments to code unchanged by the PR.
-- Only add comments in code to provide information that is not obvious to the reader. Focus on the why, not the how.
-- Write commit messages in the traditional description style. Do not use ["Conventional Commits"](www.conventionalcommits.org).
