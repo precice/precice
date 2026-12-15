@@ -8,6 +8,7 @@
 
 #include "helper.hpp"
 #include "mesh/Data.hpp"
+#include "mesh/Validation.hpp"
 
 using namespace precice;
 
