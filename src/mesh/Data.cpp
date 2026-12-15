@@ -25,6 +25,7 @@ Data::Data(
   PRECICE_ASSERT(dimensions > 0, dimensions);
   _lowerBound = std::vector<std::optional<double>>(dimensions);
   _upperBound = std::vector<std::optional<double>>(dimensions);
+  _hasBounds  = false;
 }
 
 Data::Data(
@@ -47,6 +48,9 @@ Data::Data(
   PRECICE_ASSERT(dimensions > 0, dimensions);
   PRECICE_ASSERT(static_cast<int>(lowerBound.size()) == dimensions, lowerBound.size(), dimensions);
   PRECICE_ASSERT(static_cast<int>(upperBound.size()) == dimensions, upperBound.size(), dimensions);
+
+  auto hasValue = [](const auto &o) { return o.has_value(); };
+  _hasBounds    = std::any_of(_lowerBound.begin(), _lowerBound.end(), hasValue) || std::any_of(_upperBound.begin(), _upperBound.end(), hasValue);
 }
 
 Eigen::VectorXd &Data::values()
@@ -92,6 +96,11 @@ std::vector<std::optional<double>> Data::getLowerBound() const
 std::vector<std::optional<double>> Data::getUpperBound() const
 {
   return _upperBound;
+}
+
+bool Data::hasBounds() const
+{
+  return _hasBounds;
 }
 
 void Data::moveToNextWindow()
