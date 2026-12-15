@@ -24,7 +24,7 @@ Give your perspective: Are you an active user of preCICE (if yes, in which conte
 
 Doubts: Explain which parts of the change you are not confident about and would require closer attention.
 
-Used agents and modles: Explain which parts of the contribution have been generated, and how using which agent and model.
+Used agents and models: Explain which parts of the contribution have been generated, and how using which agent and model.
 -->
 
 - Perspective:
