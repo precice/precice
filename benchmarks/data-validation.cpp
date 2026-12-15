@@ -399,3 +399,16 @@ BENCHMARK_DEFINE_F(DataValidation, Selective)(benchmark::State &state)
 }
 
 BENCHMARK_REGISTER_F(DataValidation, Selective)->Apply(ValidationArgs);
+
+BENCHMARK_DEFINE_F(DataValidation, Result)(benchmark::State &state)
+{
+  for (auto _ : state) {
+    std::optional<int> res = mesh::validateDataBounds(*data, *sample);
+    benchmark::DoNotOptimize(res);
+  }
+  if (state.thread_index() == 0) {
+    state.SetBytesProcessed(state.iterations() * nbytes);
+  }
+}
+
+BENCHMARK_REGISTER_F(DataValidation, Result)->Apply(ValidationArgs);
