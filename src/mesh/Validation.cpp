@@ -8,6 +8,10 @@
 
 namespace {
 
+// Blocks without an early exit let the compiler vectorize the loop.
+// These blocks are doubles, they can split data points.
+constexpr std::size_t blockSize = 32;
+
 /** Validation function that validates each dimension separately.
  * This performs especially well for <= 200 vertices, or iterations of the inner loop.
  * Outperforms the compile time blocked variant for data dimensions > 3.
@@ -52,12 +56,8 @@ std::optional<precice::VertexID> validate_blocked(const precice::mesh::Data &dat
     lower[d] = data.getLowerBound()[d].value_or(-std::numeric_limits<double>::infinity());
   }
 
-  // Blocks without an early exit let the compiler vectorize the loop.
-  // These blocks are doubles, they can split data points.
-  constexpr std::size_t block = 32;
-
   // To allow vectorized comparison, the bounds are repeated until they line up with the block size
-  const std::size_t   period = std::lcm(D, block);
+  const std::size_t   period = std::lcm(D, blockSize);
   std::vector<double> lowerPeriod(period), upperPeriod(period);
   for (std::size_t k = 0; k < period; ++k) {
     lowerPeriod[k] = lower[k % D];
@@ -71,11 +71,11 @@ std::optional<precice::VertexID> validate_blocked(const precice::mesh::Data &dat
   std::size_t k = 0; // index into the period
 
   // This loop skips blocks that don't violate a bound.
-  for (; total - i >= block; i += block) {
+  for (; total - i >= blockSize; i += blockSize) {
     std::uint64_t bad = 0;
 
     // Check entire block for violating bound.
-    for (std::size_t j = 0; j < block; ++j) {
+    for (std::size_t j = 0; j < blockSize; ++j) {
       bad |= static_cast<uint64_t>(datap[i + j] < lowerPeriod[k + j]) | static_cast<uint64_t>(datap[i + j] > upperPeriod[k + j]);
     }
 
@@ -86,7 +86,7 @@ std::optional<precice::VertexID> validate_blocked(const precice::mesh::Data &dat
 
     // Reset the index into the period, when the end has been reached.
     // Branchless version of: k+=block; if (k==period) k=0;
-    k = (k + block) * ((k + block) != period);
+    k = (k + blockSize) * ((k + blockSize) != period);
   }
 
   // After the above loop, i points either at the first element of a block that violates a bound,
@@ -110,8 +110,7 @@ std::optional<precice::VertexID> validate_blocked(const precice::mesh::Data &dat
     lower[d] = data.getLowerBound()[d].value_or(-std::numeric_limits<double>::infinity());
   }
 
-  constexpr std::size_t block  = 32;
-  constexpr std::size_t period = std::lcm(D, block);
+  constexpr std::size_t period = std::lcm(D, blockSize);
   std::vector<double>   lowerPeriod(period), upperPeriod(period);
   for (std::size_t k = 0; k < period; ++k) {
     lowerPeriod[k] = lower[k % D];
@@ -121,9 +120,9 @@ std::optional<precice::VertexID> validate_blocked(const precice::mesh::Data &dat
   const std::size_t total = sample.values.size();
   const double     *datap = sample.values.data();
   std::size_t       i = 0, k = 0;
-  for (; total - i >= block; i += block) {
+  for (; total - i >= blockSize; i += blockSize) {
     std::uint64_t bad = 0;
-    for (std::size_t j = 0; j < block; ++j) {
+    for (std::size_t j = 0; j < blockSize; ++j) {
       bad |= static_cast<uint64_t>(datap[i + j] < lowerPeriod[k + j]) | static_cast<uint64_t>(datap[i + j] > upperPeriod[k + j]);
     }
 
@@ -131,7 +130,7 @@ std::optional<precice::VertexID> validate_blocked(const precice::mesh::Data &dat
       break;
     }
 
-    k = (k + block) * ((k + block) != period);
+    k = (k + blockSize) * ((k + blockSize) != period);
   }
 
   for (; i < total; ++i)
@@ -151,9 +150,16 @@ std::optional<VertexID> validateDataBounds(const mesh::Data &data, const time::S
     return {};
   }
 
+  const size_t n = sample.values.size();
+
+  // We require at least two full blocks to use the block variants.
+  if (n < blockSize * 2) {
+    return validate_dim_outer(data, sample);
+  }
+
   const auto d = sample.dataDims;
 
-  // For critical dimensions, we use compile time versions
+  // For fundamental dimensions, we use compile time versions
   if (d == 1) {
     return validate_blocked<1>(data, sample);
   }
@@ -165,9 +171,9 @@ std::optional<VertexID> validateDataBounds(const mesh::Data &data, const time::S
   }
 
   // For higher dimensions, we use runtime versions.
-  // The outer dimension variant is the fastest up to 200 samples.
-  const auto n = sample.values.size() / sample.dataDims;
-  if (n <= 200) {
+  // The outer dimension variant is the fastest up to 200 vertices.
+  const auto nPoints = sample.values.size() / sample.dataDims;
+  if (nPoints <= 200) {
     return validate_dim_outer(data, sample);
   }
 
