@@ -24,12 +24,12 @@ Give your perspective: Are you an active user of preCICE (if yes, in which conte
 
 Doubts: Explain which parts of the change you are not confident about and would require closer attention.
 
-Used agents and prompts: Explain which parts of the contribution have been generated, and how. Attach a plaintext log file with your discussion with the agent, if any.
+Used agents and modles: Explain which parts of the contribution have been generated, and how using which agent and model.
 -->
 
 - Perspective:
 - Doubts:
-- Used agents and prompts:
+- Used agents and models:
 
 ## Reviewers' checklist
 
