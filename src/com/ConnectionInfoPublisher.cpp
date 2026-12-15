@@ -54,18 +54,17 @@ std::string ConnectionInfoReader::read() const
   auto path = getFilename();
 
   PRECICE_DEBUG("Waiting for connection file \"{}\"", path);
-  const auto waitdelay   = std::chrono::milliseconds(1);
-  const auto warnEvery   = std::chrono::seconds(30);
-  auto       lastWarning = std::chrono::steady_clock::now();
+  const auto waitdelay = std::chrono::milliseconds(1);
+  const auto infoEvery = std::chrono::seconds(30);
+  auto       lastInfo  = std::chrono::steady_clock::now();
   while (!fs::exists(path)) {
     std::this_thread::sleep_for(waitdelay);
 
     // Tell the user every 30 seconds that we are still waiting
-    if (std::chrono::steady_clock::now() - lastWarning >= warnEvery) {
-      PRECICE_WARN("Still waiting for participant \"{}\" to publish the connection file \"{}\". "
-                   "Please check that \"{}\" is running and that both participants use the same exchange-directory.",
-                   acceptorName, fs::absolute(path).lexically_normal().string(), acceptorName);
-      lastWarning = std::chrono::steady_clock::now();
+    if (std::chrono::steady_clock::now() - lastInfo >= infoEvery) {
+      PRECICE_INFO("Still waiting for participant \"{}\" to publish the connection file \"{}\"",
+                   acceptorName, fs::absolute(path).lexically_normal().string());
+      lastInfo = std::chrono::steady_clock::now();
     }
   }
   PRECICE_ASSERT(fs::exists(path));
