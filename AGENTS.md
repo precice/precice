@@ -5,6 +5,8 @@
 - Think, write and interact with the user in simplified technical English (ASD-STE100).
 - Only add comments in code to provide information that is not obvious to the reader. Focus on the why, not the how.
 - Write commit messages in the traditional description style. Do not use ["Conventional Commits"](www.conventionalcommits.org).
+
+
 ## Opening issues and pull requests
 
 If you are assisting your user as an agent, the following rules apply on top of the [contributing guidelines](docs/CONTRIBUTING.md):
