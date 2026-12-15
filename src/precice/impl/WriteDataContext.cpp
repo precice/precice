@@ -1,5 +1,7 @@
 #include "WriteDataContext.hpp"
 
+#include "mesh/Validation.hpp"
+
 namespace precice::impl {
 
 logging::Logger WriteDataContext::_log{"impl::WriteDataContext"};
@@ -121,6 +123,17 @@ void WriteDataContext::resizeBufferTo(int nVertices, bool invalidateBufferedData
     _writeDataBuffer.gradients.setZero();
 
   PRECICE_DEBUG("Gradient Data {} now has {} x {} values", getDataName(), _writeDataBuffer.gradients.rows(), _writeDataBuffer.gradients.cols());
+}
+
+void WriteDataContext::validateBufferedData() const
+{
+  auto vid = mesh::validateDataBounds(*_providedData, _writeDataBuffer);
+  PRECICE_WARN_IF(vid.has_value(),
+                  "The solver wrote data {} on mesh {} which violates the defined data bounds. "
+                  "First violating datum is ({}) at vertex position ({}).",
+                  getDataName(), getMeshName(),
+                  _writeDataBuffer.datum(*vid),
+                  _mesh->vertex(*vid).getCoords());
 }
 
 void WriteDataContext::storeBufferedData(double currentTime)

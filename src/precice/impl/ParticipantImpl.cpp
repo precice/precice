@@ -277,6 +277,7 @@ try {
   _meshLock.lockAll();
 
   for (auto &context : _accessor->writeDataContexts()) {
+    context.validateBufferedData();
     const double startTime = 0.0;
     context.storeBufferedData(startTime);
   }

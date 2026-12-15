@@ -93,6 +93,9 @@ public:
    */
   void storeBufferedData(double currentTime);
 
+  /// Validates the bounds of the data sample
+  void validateBufferedData() const;
+
   /**
    * @brief Adds a MappingContext and the MeshContext required by the write mapping to the corresponding WriteDataContext data structures.
    *
