@@ -25,7 +25,7 @@ std::optional<precice::VertexID> validate_dim_outer(const precice::mesh::Data &d
   for (int d = 0; d < dims; ++d) {
     auto lo = data.getLowerBound()[d];
     auto uo = data.getUpperBound()[d];
-    if (!lo.has_value() || !uo.has_value()) {
+    if (!lo.has_value() && !uo.has_value()) {
       continue;
     }
 
@@ -34,7 +34,7 @@ std::optional<precice::VertexID> validate_dim_outer(const precice::mesh::Data &d
     for (size_t idx = d; idx < num; idx += dims) {
       double val = sample.values[idx];
       if (val < l || val > u) {
-        return idx;
+        return idx / dims;
       }
     }
   }
