@@ -50,17 +50,6 @@ public:
   }
 };
 
-static void ValidationArgs(benchmark::Benchmark *b)
-{
-  b->ArgsProduct({
-      {1, 2, 3, 9},                           // dimensions
-      {100, 200, 1000, 10000, 10000, 1000000} // points
-  });
-  b->ArgNames({"d", "n"});
-  b->MinTime(1);
-  // b->Threads(12);
-}
-
 BENCHMARK_DEFINE_F(DataValidation, Selective)(benchmark::State &state)
 {
   for (auto _ : state) {
@@ -72,21 +61,15 @@ BENCHMARK_DEFINE_F(DataValidation, Selective)(benchmark::State &state)
   }
 }
 
-BENCHMARK_REGISTER_F(DataValidation, Selective)->Apply(ValidationArgs);
-
-static void LowerDispatchArgs(benchmark::Benchmark *b)
-{
-  int blockLimit = 64; // see Validation.cpp
-  for (int d : {1, 2, 3}) {
-    int upper = std::ceil(blockLimit / d);
-    b->Args({d, upper - 1});
-    b->Args({d, upper});
-  }
-
+BENCHMARK_REGISTER_F(DataValidation, Selective)->Apply([](auto *b) {
+  b->ArgsProduct({
+      {1, 2, 3, 9},                           // dimensions
+      {100, 200, 1000, 10000, 10000, 1000000} // points
+  });
   b->ArgNames({"d", "n"});
   b->MinTime(1);
   // b->Threads(12);
-}
+});
 
 BENCHMARK_DEFINE_F(DataValidation, LowerDispatch)(benchmark::State &state)
 {
@@ -99,4 +82,15 @@ BENCHMARK_DEFINE_F(DataValidation, LowerDispatch)(benchmark::State &state)
   }
 }
 
-BENCHMARK_REGISTER_F(DataValidation, LowerDispatch)->Apply(LowerDispatchArgs);
+BENCHMARK_REGISTER_F(DataValidation, LowerDispatch)->Apply([](auto *b) {
+  int blockLimit = 64; // see Validation.cpp
+  for (int d : {1, 2, 3}) {
+    int upper = std::ceil(blockLimit / d);
+    b->Args({d, upper - 1});
+    b->Args({d, upper});
+  }
+
+  b->ArgNames({"d", "n"});
+  b->MinTime(1);
+  // b->Threads(12);
+});
