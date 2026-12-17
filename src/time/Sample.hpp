@@ -62,6 +62,10 @@ struct Sample {
     return values.segment(vid * dataDims, dataDims);
   }
 
+  static Sample zero(int dataDims, int dataCount) {
+    return Sample(dataDims, dataCount).setZero();
+  }
+
   /// The dimensionality of the data
   int dataDims;
 
