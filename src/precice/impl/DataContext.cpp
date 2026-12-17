@@ -169,8 +169,8 @@ int DataContext::mapData(std::optional<double> after, bool skipZero)
 
         auto vid = mesh::validateDataBounds(*context.fromData, stample.sample);
         PRECICE_WARN_IF(vid.has_value(),
-                        "Mapping \"{}\" for t={} from \"{}\" to \"{}\"{} resulted in output data violating the defined data bounds. "
-                        "First violating datum is ({}) at vertex position ({}). ",
+                        "Mapping \"{}\" for t={} from \"{}\" to \"{}\" resulted in output data violating the defined data bounds. "
+                        "First violating datum is ({}) at vertex position ({}).",
                         getDataName(), stample.timestamp, mapping.getInputMesh()->getName(), mapping.getOutputMesh()->getName(),
                         stample.sample.datum(*vid),
                         _mesh->vertex(*vid).getCoords());
