@@ -208,15 +208,15 @@ BOOST_AUTO_TEST_CASE(BothBoundsLastInvalid)
   small.values(small.values.size() - 1) = 10;
   BOOST_TEST(mesh::validateDataBounds(data, small).value_or(-1) == 2);
 
-  auto medium                            = time::Sample::zero(d, 1000);
-  medium.values(small.values.size() - 2) = -10;
+  auto medium                             = time::Sample::zero(d, 1000);
+  medium.values(medium.values.size() - 2) = -10;
   BOOST_TEST(mesh::validateDataBounds(data, medium).value_or(-1) == 999);
   medium.setZero();
   medium.values(medium.values.size() - 1) = 10;
   BOOST_TEST(mesh::validateDataBounds(data, medium).value_or(-1) == 999);
 
   auto large                            = time::Sample::zero(d, 1000000);
-  large.values(small.values.size() - 2) = -10;
+  large.values(large.values.size() - 2) = -10;
   BOOST_TEST(mesh::validateDataBounds(data, large).value_or(-1) == 999999);
   large.setZero();
   large.values(large.values.size() - 1) = 10;
