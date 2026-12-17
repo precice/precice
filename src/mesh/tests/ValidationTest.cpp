@@ -155,16 +155,16 @@ BOOST_AUTO_TEST_CASE(LowerBoundsLastInvalid)
   std::vector<std::optional<double>> upper(d);
   mesh::Data                         data{"test", 0, d, d, 1, lower, upper};
 
-  auto small                          = time::Sample::zero(d, 3);
-  small.values(Eigen::indexing::last) = -10;
+  auto small                            = time::Sample::zero(d, 3);
+  small.values(small.values.size() - 1) = -10;
   BOOST_TEST(mesh::validateDataBounds(data, small).value_or(-1) == 2);
 
-  auto medium                          = time::Sample::zero(d, 1000);
-  medium.values(Eigen::indexing::last) = -10;
+  auto medium                             = time::Sample::zero(d, 1000);
+  medium.values(medium.values.size() - 1) = -10;
   BOOST_TEST(mesh::validateDataBounds(data, medium).value_or(-1) == 999);
 
-  auto large                          = time::Sample::zero(d, 1000000);
-  large.values(Eigen::indexing::last) = -10;
+  auto large                            = time::Sample::zero(d, 1000000);
+  large.values(large.values.size() - 1) = -10;
   BOOST_TEST(mesh::validateDataBounds(data, large).value_or(-1) == 999999);
 }
 
@@ -178,16 +178,16 @@ BOOST_AUTO_TEST_CASE(UpperBoundsLastInvalid)
   std::vector<std::optional<double>> upper{{}, 1.0, 0.1};
   mesh::Data                         data{"test", 0, d, d, 1, lower, upper};
 
-  auto small                          = time::Sample::zero(d, 3);
-  small.values(Eigen::indexing::last) = 10;
+  auto small                            = time::Sample::zero(d, 3);
+  small.values(small.values.size() - 1) = 10;
   BOOST_TEST(mesh::validateDataBounds(data, small).value_or(-1) == 2);
 
-  auto medium                          = time::Sample::zero(d, 1000);
-  medium.values(Eigen::indexing::last) = 10;
+  auto medium                             = time::Sample::zero(d, 1000);
+  medium.values(medium.values.size() - 1) = 10;
   BOOST_TEST(mesh::validateDataBounds(data, medium).value_or(-1) == 999);
 
-  auto large                          = time::Sample::zero(d, 1000000);
-  large.values(Eigen::indexing::last) = 10;
+  auto large                            = time::Sample::zero(d, 1000000);
+  large.values(large.values.size() - 1) = 10;
   BOOST_TEST(mesh::validateDataBounds(data, large).value_or(-1) == 999999);
 }
 
@@ -205,21 +205,21 @@ BOOST_AUTO_TEST_CASE(BothBoundsLastInvalid)
   small.values(small.values.size() - 2) = -10;
   BOOST_TEST(mesh::validateDataBounds(data, small).value_or(-1) == 2);
   small.setZero();
-  small.values(Eigen::indexing::last) = 10;
+  small.values(small.values.size() - 1) = 10;
   BOOST_TEST(mesh::validateDataBounds(data, small).value_or(-1) == 2);
 
   auto medium                            = time::Sample::zero(d, 1000);
   medium.values(small.values.size() - 2) = -10;
   BOOST_TEST(mesh::validateDataBounds(data, medium).value_or(-1) == 999);
   medium.setZero();
-  medium.values(Eigen::indexing::last) = 10;
+  medium.values(medium.values.size() - 1) = 10;
   BOOST_TEST(mesh::validateDataBounds(data, medium).value_or(-1) == 999);
 
   auto large                            = time::Sample::zero(d, 1000000);
   large.values(small.values.size() - 2) = -10;
   BOOST_TEST(mesh::validateDataBounds(data, large).value_or(-1) == 999999);
   large.setZero();
-  large.values(Eigen::indexing::last) = 10;
+  large.values(large.values.size() - 1) = 10;
   BOOST_TEST(mesh::validateDataBounds(data, large).value_or(-1) == 999999);
 }
 
@@ -234,9 +234,9 @@ BOOST_AUTO_TEST_CASE(CompileTime1D)
   mesh::Data                         data{"test", 0, d, d, 1, lower, upper};
 
   auto bad                          = time::Sample::zero(d, 1000);
-  bad.values(Eigen::indexing::last) = -10;
+  bad.values(bad.values.size() - 1) = -10;
   BOOST_TEST(mesh::validateDataBounds(data, bad).value_or(-1) == 999);
-  bad.values(Eigen::indexing::last) = 10;
+  bad.values(bad.values.size() - 1) = 10;
   BOOST_TEST(mesh::validateDataBounds(data, bad).value_or(-1) == 999);
 
   auto good = time::Sample::zero(d, 1000);
@@ -257,7 +257,7 @@ BOOST_AUTO_TEST_CASE(CompileTime2D)
   bad.values(bad.values.size() - 2) = -10;
   BOOST_TEST(mesh::validateDataBounds(data, bad).value_or(-1) == 999);
   bad.setZero();
-  bad.values(Eigen::indexing::last) = 10;
+  bad.values(bad.values.size() - 1) = 10;
   BOOST_TEST(mesh::validateDataBounds(data, bad).value_or(-1) == 999);
 
   auto good = time::Sample::zero(d, 1000);
@@ -278,7 +278,7 @@ BOOST_AUTO_TEST_CASE(HigherDim)
   bad.values(bad.values.size() - 2) = -10;
   BOOST_TEST(mesh::validateDataBounds(data, bad).value_or(-1) == 999);
   bad.setZero();
-  bad.values(Eigen::indexing::last) = 10;
+  bad.values(bad.values.size() - 1) = 10;
   BOOST_TEST(mesh::validateDataBounds(data, bad).value_or(-1) == 999);
 
   auto good = time::Sample::zero(d, 1000);
