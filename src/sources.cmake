@@ -237,6 +237,8 @@ target_sources(preciceCore
     src/mesh/Triangle.hpp
     src/mesh/Utils.cpp
     src/mesh/Utils.hpp
+    src/mesh/Validation.cpp
+    src/mesh/Validation.hpp
     src/mesh/Vertex.cpp
     src/mesh/Vertex.hpp
     src/mesh/config/DataConfiguration.cpp

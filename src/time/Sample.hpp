@@ -3,6 +3,7 @@
 
 #include <Eigen/Core>
 
+#include "precice/Types.hpp"
 #include "utils/assertion.hpp"
 
 namespace precice::time {
@@ -54,6 +55,16 @@ struct Sample {
     values.setZero();
     gradients.setZero();
     return *this;
+  }
+
+  Eigen::VectorXd datum(VertexID vid) const
+  {
+    return values.segment(vid * dataDims, dataDims);
+  }
+
+  static Sample zero(int dataDims, int dataCount)
+  {
+    return Sample(dataDims, dataCount).setZero();
   }
 
   /// The dimensionality of the data

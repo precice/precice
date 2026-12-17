@@ -103,6 +103,8 @@ public:
 
   std::vector<std::optional<double>> getUpperBound() const;
 
+  bool hasBounds() const;
+
   void moveToNextWindow();
 
   /// Returns a the stamples from the waveform
@@ -165,6 +167,9 @@ private:
 
   /// Upper bound for data values. This vector with optional elements has size of the data dimension. The elements only have values if the user has configured relevant attributes.
   std::vector<std::optional<double>> _upperBound;
+
+  /// Does the data have any upper or lower bounds
+  bool _hasBounds;
 
   /// Name of the data set.
   std::string _name;

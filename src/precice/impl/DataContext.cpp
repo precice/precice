@@ -2,9 +2,11 @@
 #include <memory>
 #include <utility>
 
+#include "mesh/Validation.hpp"
 #include "precice/impl/DataContext.hpp"
 #include "utils/EigenHelperFunctions.hpp"
 #include "utils/IntraComm.hpp"
+
 namespace precice::impl {
 
 logging::Logger DataContext::_log{"impl::DataContext"};
@@ -164,6 +166,14 @@ int DataContext::mapData(std::optional<double> after, bool skipZero)
         }
         PRECICE_DEBUG("Mapped values (t={}) = {}", stample.timestamp, utils::previewRange(3, outSample.values));
         ++executedMappings;
+
+        auto vid = mesh::validateDataBounds(*context.fromData, stample.sample);
+        PRECICE_WARN_IF(vid.has_value(),
+                        "Mapping \"{}\" for t={} from \"{}\" to \"{}\" resulted in output data violating the defined data bounds. "
+                        "First violating datum is ({}) at vertex position ({}).",
+                        getDataName(), stample.timestamp, mapping.getInputMesh()->getName(), mapping.getOutputMesh()->getName(),
+                        stample.sample.datum(*vid),
+                        _mesh->vertex(*vid).getCoords());
       }
 
       // Store data from mapping buffer in storage

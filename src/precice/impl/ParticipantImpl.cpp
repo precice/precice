@@ -277,6 +277,7 @@ try {
   _meshLock.lockAll();
 
   for (auto &context : _accessor->writeDataContexts()) {
+    context.validateBufferedData();
     const double startTime = 0.0;
     context.storeBufferedData(startTime);
   }
@@ -480,6 +481,8 @@ try {
 
 void ParticipantImpl::handleDataBeforeAdvance(bool reachedTimeWindowEnd, double timeSteppedTo)
 {
+  validateWrittenData();
+
   // We only have to care about write data, in case substeps are enabled
   // OR we are at the end of a timewindow, otherwise, we simply erase
   // them as they have no relevance for the coupling (without time
@@ -1803,6 +1806,14 @@ void ParticipantImpl::handleExports(ExportTiming timing)
   exp.final      = !_couplingScheme->isCouplingOngoing();
   exp.time       = _couplingScheme->getTime();
   _accessor->exportIntermediate(exp);
+}
+
+void ParticipantImpl::validateWrittenData() const
+{
+  PRECICE_TRACE();
+  for (auto &context : _accessor->writeDataContexts()) {
+    context.validateBufferedData();
+  }
 }
 
 void ParticipantImpl::resetWrittenData()

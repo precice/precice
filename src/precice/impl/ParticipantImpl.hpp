@@ -435,6 +435,9 @@ private:
    */
   void resetWrittenData(); // bool isAtWindowEnd, bool isTimeWindowComplete);
 
+  /// validates written data wrt defined data bounds
+  void validateWrittenData() const;
+
   /// Determines participant accessing this interface from the configuration.
   impl::PtrParticipant determineAccessingParticipant(
       const config::Configuration &config);
