@@ -153,7 +153,8 @@ std::optional<VertexID> validateDataBounds(const mesh::Data &data, const time::S
   const size_t n = sample.values.size();
 
   // We require at least two full blocks to use the block variants.
-  if (n < blockSize * 2) {
+  constexpr std::size_t blockLimit = blockSize * 2;
+  if (n < blockLimit) {
     return validate_dim_outer(data, sample);
   }
 

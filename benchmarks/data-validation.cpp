@@ -73,3 +73,30 @@ BENCHMARK_DEFINE_F(DataValidation, Selective)(benchmark::State &state)
 }
 
 BENCHMARK_REGISTER_F(DataValidation, Selective)->Apply(ValidationArgs);
+
+static void LowerDispatchArgs(benchmark::Benchmark *b)
+{
+  int blockLimit = 64; // see Validation.cpp
+  for (int d : {1, 2, 3}) {
+    int upper = std::ceil(blockLimit / d);
+    b->Args({d, upper - 1});
+    b->Args({d, upper});
+  }
+
+  b->ArgNames({"d", "n"});
+  b->MinTime(1);
+  // b->Threads(12);
+}
+
+BENCHMARK_DEFINE_F(DataValidation, LowerDispatch)(benchmark::State &state)
+{
+  for (auto _ : state) {
+    std::optional<int> res = mesh::validateDataBounds(*data, *sample);
+    benchmark::DoNotOptimize(res);
+  }
+  if (state.thread_index() == 0) {
+    state.SetBytesProcessed(state.iterations() * nbytes);
+  }
+}
+
+BENCHMARK_REGISTER_F(DataValidation, LowerDispatch)->Apply(LowerDispatchArgs);
