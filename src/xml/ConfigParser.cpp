@@ -1,16 +1,19 @@
 #include <algorithm>
+#include <boost/algorithm/string/split.hpp>
 #include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <libxml/SAX2.h>
+#include <libxml/xmlversion.h>
 #include <memory>
-#include <sstream>
 #include <string>
 #include <unordered_set>
 #include <utility>
 
+#include "fmt/color.h"
+#include "fmt/format.h"
 #include "logging/LogMacros.hpp"
 #include "logging/Logger.hpp"
 #include "profiling/Event.hpp"
@@ -41,6 +44,44 @@ std::string decodeXML(std::string_view xml)
   return decodedXml;
 }
 
+/// class that allows passing the parser context as user data
+struct UserData {
+  ConfigParser  *parser = nullptr;
+  xmlParserCtxt *ctxt   = nullptr;
+
+  int getLine()
+  {
+    return xmlSAX2GetLineNumber(ctxt);
+  }
+
+  size_t getBytePos()
+  {
+    unsigned long bytePos;
+#if LIBXML_VERSION >= 21500
+    xmlCtxtGetInputPosition(ctxt, 0, nullptr, nullptr, nullptr, &bytePos);
+#else
+    // see implementation of xmlByteConsumed which is marked deprecated
+    bytePos = std::distance(ctxt->input->base, ctxt->input->cur);
+#endif
+    return static_cast<size_t>(bytePos);
+  }
+};
+
+int ConfigParser::findTagStart(size_t bytePos, int line)
+{
+  // Note: the parser will complain about < in attribute values.
+  while (bytePos > 0) {
+    if (_content[bytePos] == '<') {
+      return line;
+    }
+    if (_content[bytePos] == '\n') {
+      --line;
+    }
+    --bytePos;
+  }
+  return line;
+}
+
 // ------------------------- Callback functions for libxml2  -------------------------
 
 void OnStartElementNs(
@@ -67,11 +108,13 @@ void OnStartElementNs(
     attributesMap[attributeName] = decodeXML(value);
   }
 
-  auto pParser = static_cast<ConfigParser *>(ctx);
-
   std::string_view sPrefix(prefix == nullptr ? "" : reinterpret_cast<const char *>(prefix));
 
-  pParser->OnStartElement(reinterpret_cast<const char *>(localname), sPrefix, attributesMap);
+  auto pud = static_cast<UserData *>(ctx);
+
+  int last  = pud->getLine();
+  int first = pud->parser->findTagStart(pud->getBytePos(), last);
+  pud->parser->OnStartElement(reinterpret_cast<const char *>(localname), sPrefix, attributesMap, first, last);
 }
 
 void OnEndElementNs(
@@ -80,14 +123,14 @@ void OnEndElementNs(
     const xmlChar *prefix,
     const xmlChar *URI)
 {
-  ConfigParser *pParser = static_cast<ConfigParser *>(ctx);
-  pParser->OnEndElement();
+  auto pud = static_cast<UserData *>(ctx);
+  pud->parser->OnEndElement(pud->getLine());
 }
 
 void OnCharacters(void *ctx, const xmlChar *ch, int len)
 {
-  ConfigParser *pParser = static_cast<ConfigParser *>(ctx);
-  pParser->OnTextSection(std::string(reinterpret_cast<const char *>(ch), len));
+  auto pud = static_cast<UserData *>(ctx);
+  pud->parser->OnTextSection(std::string(reinterpret_cast<const char *>(ch), len));
 }
 
 void OnStructuredErrorFunc(void *userData, const xmlError *error)
@@ -99,7 +142,8 @@ void OnStructuredErrorFunc(void *userData, const xmlError *error)
     return;
   }
 
-  ConfigParser::MessageProxy(error->level, message);
+  auto pud = static_cast<UserData *>(userData);
+  pud->parser->proxyMessage(error->level, message, pud->getLine());
 }
 
 // Required for versions before 2.12.0 of libxml
@@ -110,12 +154,14 @@ void OnStructuredErrorFunc(void *userData, xmlError *error)
 
 void OnErrorFunc(void *userData, const char *error, ...)
 {
-  ConfigParser::MessageProxy(XML_ERR_ERROR, error);
+  auto pud = static_cast<UserData *>(userData);
+  pud->parser->proxyMessage(XML_ERR_ERROR, error, pud->getLine());
 }
 
 void OnFatalErrorFunc(void *userData, const char *error, ...)
 {
-  ConfigParser::MessageProxy(XML_ERR_FATAL, error);
+  auto pud = static_cast<UserData *>(userData);
+  pud->parser->proxyMessage(XML_ERR_FATAL, error, pud->getLine());
 }
 
 // ------------------------- ConfigParser implementation  -------------------------
@@ -147,18 +193,22 @@ ConfigParser::ConfigParser(std::string_view filePath)
   readXmlFile(std::string(filePath));
 }
 
-void ConfigParser::MessageProxy(int level, std::string_view mess)
+void ConfigParser::proxyMessage(int level, std::string_view mess, int line)
 {
+  if (!mess.empty() && mess.back() == '\n') {
+    mess.remove_suffix(1);
+  }
+  auto message = precice::fmt::format("{}\n{}", mess, this->formatContextFor(line, line));
   switch (level) {
   case (XML_ERR_FATAL):
   case (XML_ERR_ERROR):
-    PRECICE_ERROR(mess);
+    PRECICE_ERROR(message);
     break;
   case (XML_ERR_WARNING):
-    PRECICE_WARN(mess);
+    PRECICE_WARN(message);
     break;
   default:
-    PRECICE_INFO(mess);
+    PRECICE_INFO(message);
   }
 }
 
@@ -206,17 +256,25 @@ int ConfigParser::readXmlFile(std::string const &filePath)
   SAXHandler.error          = OnErrorFunc;
   SAXHandler.fatalError     = OnFatalErrorFunc;
 
-  auto content = readFileContent(filePath);
+  _filepath = filePath;
+  _content  = readFileContent(filePath);
+  _hash     = utils::preciceHash(_content);
 
-  _hash = utils::preciceHash(content);
+  // Create userdata for parser first without the parser context
+  UserData userdata;
+  userdata.parser = this;
 
+  // Then create the parser context with the local userdata
   auto ctxt = std::unique_ptr<xmlParserCtxt, void (*)(xmlParserCtxtPtr)>(
-      xmlCreatePushParserCtxt(&SAXHandler, static_cast<void *>(this),
-                              content.c_str(), content.size(), nullptr),
+      xmlCreatePushParserCtxt(&SAXHandler, static_cast<void *>(&userdata),
+                              _content.c_str(), _content.size(), nullptr),
       xmlFreeParserCtxt);
-
   PRECICE_CHECK(ctxt != nullptr, "XML parser was unable to create a push parser context for file \"{}\"", filePath);
 
+  // Set the parser context inside the userdata
+  userdata.ctxt = ctxt.get();
+
+  // Finally parse the input
   xmlParseChunk(ctxt.get(), nullptr, 0, 1);
 
   return 0;
@@ -271,9 +329,9 @@ void ConfigParser::connectTags(const ConfigurationContext &context, std::vector<
         matches.erase(std::remove_if(matches.begin(), matches.end(), [](auto &m) { return m.distance > 2; }), matches.end());
         std::vector<std::string> stringMatches;
         std::transform(matches.begin(), matches.end(), std::back_inserter(stringMatches), [](auto &m) { return m.name; });
-        PRECICE_ERROR("The configuration contains an unknown tag <{}>. Did you mean <{}>?", expectedName, fmt::join(stringMatches, ">,<"));
+        PRECICE_ERROR("The configuration contains an unknown tag <{}>. Did you mean <{}>?\n{}", expectedName, fmt::join(stringMatches, ">,<"), subtag->location);
       } else {
-        PRECICE_ERROR("The configuration contains an unknown tag <{}>. Expected tags are {}.", expectedName, fmt::join(names, ", "));
+        PRECICE_ERROR("The configuration contains an unknown tag <{}>. Expected tags are {}.\n{}", expectedName, fmt::join(names, ", "), subtag->location);
       }
     }
 
@@ -282,32 +340,37 @@ void ConfigParser::connectTags(const ConfigurationContext &context, std::vector<
 
     if ((pDefSubTag->_occurrence == XMLTag::OCCUR_ONCE) || (pDefSubTag->_occurrence == XMLTag::OCCUR_NOT_OR_ONCE)) {
       PRECICE_CHECK(usedTags.count(pDefSubTag->_fullName) == 0,
-                    "Tag <{}> is not allowed to occur multiple times.", pDefSubTag->_fullName);
+                    "Tag <{}> is not allowed to occur multiple times in tag <{}>.\n{}", pDefSubTag->_fullName, subtag->m_Name, subtag->location);
       usedTags.emplace(pDefSubTag->_fullName);
     }
 
     pDefSubTag->_configuredNamespaces[pDefSubTag->_namespace] = true;
-    pDefSubTag->readAttributes(subtag->m_aAttributes);
-    pDefSubTag->_listener.xmlTagCallback(context, *pDefSubTag);
+    pDefSubTag->readAttributes(subtag->m_aAttributes, subtag->location);
+    pDefSubTag->_listener.xmlTagCallback(context, *pDefSubTag, subtag->location);
     pDefSubTag->_configured = true;
 
     connectTags(context, pDefSubTag->_subtags, subtag->m_aSubTags);
 
-    pDefSubTag->areAllSubtagsConfigured();
-    pDefSubTag->_listener.xmlEndTagCallback(context, *pDefSubTag);
+    pDefSubTag->areAllSubtagsConfigured(subtag->location);
+    pDefSubTag->_listener.xmlEndTagCallback(context, *pDefSubTag, subtag->location);
   }
 }
 
 void ConfigParser::OnStartElement(
     std::string_view    localname,
     std::string_view    prefix,
-    CTag::AttributePair attributes)
+    CTag::AttributePair attributes,
+    int                 first,
+    int                 last)
 {
   auto pTag = std::make_shared<CTag>();
 
-  pTag->m_Prefix      = prefix;
-  pTag->m_Name        = localname;
-  pTag->m_aAttributes = std::move(attributes);
+  pTag->m_Prefix        = prefix;
+  pTag->m_Name          = localname;
+  pTag->m_aAttributes   = std::move(attributes);
+  pTag->location.first  = first;
+  pTag->location.last   = last;
+  pTag->location.parser = this;
 
   if (not m_CurrentTags.empty()) {
     auto pParentTag = m_CurrentTags.back();
@@ -318,8 +381,65 @@ void ConfigParser::OnStartElement(
   m_CurrentTags.push_back(pTag);
 }
 
-void ConfigParser::OnEndElement()
+std::string ConfigParser::formatContextFor(int first, int last) const
 {
+  if (last == -1) {
+    last = first;
+  }
+
+  // Try to resolve absolute path
+  std::string path;
+  try {
+    path = std::filesystem::absolute(std::filesystem::path(_filepath)).string();
+  } catch (const std::filesystem::filesystem_error &) {
+    path = _filepath;
+  }
+
+  std::vector<std::string> lines;
+  boost::split(lines, _content, [](char c) { return c == '\n'; });
+
+  // remove an extra blank line if the content ends in a newline
+  if (_content.back() == '\n') {
+    lines.pop_back();
+  }
+
+  // determine context
+  constexpr int context{2};
+  auto          cfirst = std::max(1, first - context);
+  auto          clast  = std::min(static_cast<int>(lines.size()), last + context);
+
+  std::string message;
+  auto        out = std::back_inserter(message);
+
+  // Header
+  if (first == last) {
+    precice::fmt::format_to(out, "In {} on line {}:\n", path, first);
+  } else {
+    precice::fmt::format_to(out, "In {} on lines {} to {}:\n", path, first, last);
+  }
+
+  // Code preview
+  for (int i = cfirst; i < first; ++i) {
+    precice::fmt::format_to(out, "{:4} |  {}\n", i, lines.at(i - 1));
+  }
+  for (int i = first; i <= last; ++i) {
+    precice::fmt::format_to(out, "{:4} >> {}\n", i, fmt::styled(lines.at(i - 1), fmt::fg(fmt::terminal_color::magenta)));
+  }
+  for (int i = last + 1; i <= clast; ++i) {
+    precice::fmt::format_to(out, "{:4} |  {}\n", i, lines.at(i - 1));
+  }
+  message.pop_back(); // remove last newline
+  return message;
+}
+
+std::string TagLocation::formatContext() const
+{
+  return parser->formatContextFor(first, last);
+}
+
+void ConfigParser::OnEndElement(int line)
+{
+  m_CurrentTags.back()->location.last = line;
   m_CurrentTags.pop_back();
 }
 

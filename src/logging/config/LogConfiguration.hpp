@@ -11,9 +11,9 @@ class LogConfiguration : public xml::XMLTag::Listener {
 public:
   LogConfiguration(xml::XMLTag &parent);
 
-  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &tag) override;
+  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
-  void xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &tag) override;
+  void xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
 private:
   precice::logging::Logger _log{"logging::config::LogConfiguration"};

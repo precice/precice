@@ -60,7 +60,8 @@ ExportConfiguration::ExportConfiguration(xml::XMLTag &parent)
 
 void ExportConfiguration::xmlTagCallback(
     const xml::ConfigurationContext &context,
-    xml::XMLTag                     &tag)
+    xml::XMLTag                     &tag,
+    xml::TagLocation                 loc)
 {
   if (tag.getNamespace() == TAG) {
     ConfiguredExport config;

@@ -128,7 +128,7 @@ bool M2NConfiguration::isM2NConfigured(const std::string &acceptor, const std::s
                      });
 }
 
-void M2NConfiguration::xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &tag)
+void M2NConfiguration::xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &tag, xml::TagLocation loc)
 {
   if (tag.getNamespace() == TAG) {
     std::string acceptor  = tag.getStringAttributeValue("acceptor");

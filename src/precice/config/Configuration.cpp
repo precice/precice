@@ -67,29 +67,30 @@ xml::XMLTag &Configuration::getXMLTag()
   return _tag;
 }
 
-void Configuration::xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &tag)
+void Configuration::xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc)
 {
-  PRECICE_TRACE(tag.getName());
-  if (tag.getName() == "precice-configuration") {
-    _experimental = tag.getBooleanAttributeValue("experimental");
-    _remeshing    = tag.getBooleanAttributeValue("allow-remeshing");
+  PRECICE_TRACE(callingTag.getName());
+  if (callingTag.getName() == "precice-configuration") {
+    _experimental = callingTag.getBooleanAttributeValue("experimental");
+    _remeshing    = callingTag.getBooleanAttributeValue("allow-remeshing");
 
     PRECICE_CHECK(!_remeshing || _experimental, "Remeshing is considered an experimental feature. Please enable <precice-configuration experimental=\"1\" >.");
     _participantConfiguration->setExperimental(_experimental);
     _participantConfiguration->setRemeshing(_remeshing);
     _couplingSchemeConfiguration->setRemeshing(_remeshing);
-    _waitInFinalize = tag.getBooleanAttributeValue("wait-in-finalize");
+    _waitInFinalize = callingTag.getBooleanAttributeValue("wait-in-finalize");
   } else {
-    PRECICE_UNREACHABLE("Received callback from unknown tag '{}'.", tag.getName());
+    PRECICE_UNREACHABLE("Received callback from unknown tag '{}'.", callingTag.getName());
   }
 }
 
 void Configuration::xmlEndTagCallback(
     const xml::ConfigurationContext &context,
-    xml::XMLTag                     &tag)
+    xml::XMLTag                     &callingTag,
+    xml::TagLocation                 loc)
 {
-  PRECICE_TRACE(tag.getName());
-  PRECICE_ASSERT(tag.getName() == "precice-configuration");
+  PRECICE_TRACE(callingTag.getName());
+  PRECICE_ASSERT(callingTag.getName() == "precice-configuration");
 
   // test if both participants do have the exchange meshes
   typedef std::map<std::string, std::vector<std::string>>::value_type neededMeshPair;

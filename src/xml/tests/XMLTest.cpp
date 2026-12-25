@@ -17,14 +17,14 @@ BOOST_AUTO_TEST_SUITE(XML)
 struct CallbackHost : public XMLTag::Listener {
   Eigen::VectorXd eigenVectorXd;
 
-  void xmlTagCallback(const ConfigurationContext &context, XMLTag &callingTag) override
+  void xmlTagCallback(const ConfigurationContext &context, XMLTag &callingTag, xml::TagLocation loc) override
   {
     if (callingTag.getName() == "test-eigen-vectorxd-attributes") {
       eigenVectorXd = callingTag.getEigenVectorXdAttributeValue("value");
     }
   }
 
-  void xmlEndTagCallback(const ConfigurationContext &context, XMLTag &callingTag) override
+  void xmlEndTagCallback(const ConfigurationContext &context, XMLTag &callingTag, xml::TagLocation loc) override
   {
     std::ignore = callingTag;
   }

@@ -181,7 +181,7 @@ Eigen::VectorXd XMLTag::getEigenVectorXdAttributeValue(const std::string &name) 
   PRECICE_UNREACHABLE("The XMLAttribute doesn't exist, check its default.");
 }
 
-void XMLTag::readAttributes(const std::map<std::string, std::string> &aAttributes)
+void XMLTag::readAttributes(const std::map<std::string, std::string> &aAttributes, TagLocation loc)
 {
   PRECICE_TRACE();
 
@@ -195,7 +195,7 @@ void XMLTag::readAttributes(const std::map<std::string, std::string> &aAttribute
     // check existing hints
     if (auto pos = _attributeHints.find(name);
         pos != _attributeHints.end()) {
-      PRECICE_ERROR("The tag <{}> in the configuration contains the attribute \"{}\". {}", _fullName, name, pos->second);
+      PRECICE_ERROR("The tag <{}> contains the attribute \"{}\". {}\n{}", _fullName, name, pos->second, loc);
     }
 
     auto expected = getAttributeNames();
@@ -204,15 +204,15 @@ void XMLTag::readAttributes(const std::map<std::string, std::string> &aAttribute
       matches.erase(std::remove_if(matches.begin(), matches.end(), [](auto &m) { return m.distance > 2; }), matches.end());
       std::vector<std::string> stringMatches;
       std::transform(matches.begin(), matches.end(), std::back_inserter(stringMatches), [](auto &m) { return m.name; });
-      PRECICE_ERROR("The tag <{}> in the configuration contains an unknown attribute \"{}\". Did you mean \"{}\"?", _fullName, name, fmt::join(stringMatches, ", "));
+      PRECICE_ERROR("The tag <{}> contains an unknown attribute \"{}\". Did you mean \"{}\"?\n{}", _fullName, name, fmt::join(stringMatches, ", "), loc);
     }
-    PRECICE_ERROR("The tag <{}> in the configuration contains an unknown attribute \"{}\". Expected attributes are {}.", _fullName, name, fmt::join(expected, ", "));
+    PRECICE_ERROR("The tag <{}> contains an unknown attribute \"{}\". Expected attributes are {}.\n{}", _fullName, name, fmt::join(expected, ", "), loc);
   }
 
   // Read all attributes
   for (auto &attribute : _attributes) {
     std::visit(
-        [this, &aAttributes](auto &attribute) { attribute.readValue(_fullName, aAttributes); },
+        [this, &aAttributes, loc](auto &attribute) { attribute.readValue(_fullName, aAttributes, loc); },
         attribute);
   }
 }
@@ -226,7 +226,7 @@ std::vector<std::string> XMLTag::getAttributeNames() const
   return names;
 }
 
-void XMLTag::areAllSubtagsConfigured() const
+void XMLTag::areAllSubtagsConfigured(TagLocation loc) const
 {
   for (const auto &tag : _subtags) {
     std::string ns         = tag->_namespace;
@@ -242,11 +242,10 @@ void XMLTag::areAllSubtagsConfigured() const
     }
 
     if ((not configured) && (occurOnce || occurOnceOrMore)) {
-
       if (tag->getNamespace().empty()) {
-        PRECICE_ERROR("Tag <{}> was not found but is required to occur at least once.", tag->getName());
+        PRECICE_ERROR("Tag <{}> expected one subtag <{}> but it was not found.\n{}", getName(), tag->getName(), loc);
       } else {
-        PRECICE_ERROR("Tag <{}:... > was not found but is required to occur at least once.", tag->getNamespace());
+        PRECICE_ERROR("Tag <{}> expected one subtag <{}:... > but it was not found.\n{}", getName(), tag->getNamespace(), loc);
       }
     }
   }

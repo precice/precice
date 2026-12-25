@@ -59,7 +59,8 @@ MeshConfiguration::MeshConfiguration(
 
 void MeshConfiguration::xmlTagCallback(
     const xml::ConfigurationContext &context,
-    xml::XMLTag                     &tag)
+    xml::XMLTag                     &tag,
+    xml::TagLocation                 loc)
 {
   PRECICE_TRACE(tag.getName());
   if (tag.getName() == TAG) {
@@ -92,7 +93,8 @@ void MeshConfiguration::xmlTagCallback(
 
 void MeshConfiguration::xmlEndTagCallback(
     const xml::ConfigurationContext &context,
-    xml::XMLTag                     &tag)
+    xml::XMLTag                     &tag,
+    xml::TagLocation                 loc)
 {
 }
 

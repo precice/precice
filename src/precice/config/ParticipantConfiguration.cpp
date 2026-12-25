@@ -255,7 +255,8 @@ void ParticipantConfiguration::setRemeshing(
 
 void ParticipantConfiguration::xmlTagCallback(
     const xml::ConfigurationContext &context,
-    xml::XMLTag                     &tag)
+    xml::XMLTag                     &tag,
+    xml::TagLocation                 loc)
 {
   PRECICE_TRACE(tag.getName());
   if (tag.getName() == TAG) {
@@ -346,7 +347,8 @@ void ParticipantConfiguration::xmlTagCallback(
 
 void ParticipantConfiguration::xmlEndTagCallback(
     const xml::ConfigurationContext &context,
-    xml::XMLTag                     &tag)
+    xml::XMLTag                     &tag,
+    xml::TagLocation                 loc)
 {
   if (tag.getName() == TAG) {
     finishParticipantConfiguration(context, _participants.back());

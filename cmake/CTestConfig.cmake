@@ -427,19 +427,22 @@ if(PRECICE_BUILD_TOOLS)
   # Simple configuration tests
 
   function(precice_test_config_valid path)
-    set(name "precice.config.${path}.valid")
+    string(REGEX REPLACE "\\.xml$" "" noext "${path}")
+    set(name "precice.config.${noext}.valid")
     set(solver "")
     set(ranks "")
 
     if (ARGC GREATER 1)
       set(solver "${ARGV1}")
-      set(name "${name}:${solver}")
+      set(name "${name}-${solver}")
     endif()
 
     if (ARGC GREATER 2)
       set(ranks "${ARGV2}")
-      set(name "${name}@${ranks}")
+      set(name "${name}-${ranks}")
     endif()
+
+    message(STATUS "Test ${name}")
     add_test(NAME ${name}
       COMMAND precice-config-validate "${PROJECT_SOURCE_DIR}/tests/config/${path}" ${solver} ${ranks}
       )
@@ -450,19 +453,22 @@ if(PRECICE_BUILD_TOOLS)
   endfunction()
 
   function(precice_test_config_invalid path expression)
-    set(name "precice.config.${path}.invalid")
+    string(REGEX REPLACE "\\.xml$" "" noext "${path}")
+    set(name "precice.config.${noext}.invalid")
     set(solver "")
     set(ranks "")
 
     if (ARGC GREATER 2)
       set(solver "${ARGV2}")
-      set(name "${name}:${solver}")
+      set(name "${name}-${solver}")
     endif()
 
     if (ARGC GREATER 3)
       set(ranks "${ARGV3}")
-      set(name "${name}@${ranks}")
+      set(name "${name}-${ranks}")
     endif()
+
+    message(STATUS "Test ${name}")
     add_test(NAME ${name}
       COMMAND precice-config-validate "${PROJECT_SOURCE_DIR}/tests/config/${path}" ${solver} ${ranks}
       )

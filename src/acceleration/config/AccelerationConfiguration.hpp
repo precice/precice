@@ -22,10 +22,10 @@ public:
   PtrAcceleration getAcceleration();
 
   /// Callback method required when using xml::XMLTag.
-  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag) override;
+  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   /// Callback method required when using xml::XMLTag.
-  void xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag) override;
+  void xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   /// Removes configured acceleration.
   void clear();

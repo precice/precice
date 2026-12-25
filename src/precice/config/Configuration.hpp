@@ -41,14 +41,14 @@ public:
    *
    * @return True, if successful.
    */
-  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &tag) override;
+  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   /**
    * @brief Callback function required for use of automatic configuration.
    *
    * @return True, if successful.
    */
-  void xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &tag) override;
+  void xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   /// @brief Returns whether experimental features are allowed or not
   bool allowsExperimental() const

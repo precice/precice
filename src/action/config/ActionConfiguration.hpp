@@ -25,14 +25,14 @@ public:
    *
    * @return True, if successful.
    */
-  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag) override;
+  void xmlTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   /**
    * @brief Callback function required for use of automatic configuration.
    *
    * @return True, if successful.
    */
-  void xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag) override;
+  void xmlEndTagCallback(const xml::ConfigurationContext &context, xml::XMLTag &callingTag, xml::TagLocation loc) override;
 
   /**
    * @brief Returns the id of the mesh used in the data action.

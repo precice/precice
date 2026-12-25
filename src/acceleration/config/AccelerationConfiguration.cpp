@@ -162,7 +162,8 @@ PtrAcceleration AccelerationConfiguration::getAcceleration()
 
 void AccelerationConfiguration::xmlTagCallback(
     const xml::ConfigurationContext &context,
-    xml::XMLTag                     &callingTag)
+    xml::XMLTag                     &callingTag,
+    xml::TagLocation                 loc)
 {
   PRECICE_TRACE(callingTag.getFullName());
 
@@ -285,7 +286,8 @@ void AccelerationConfiguration::xmlTagCallback(
 
 void AccelerationConfiguration::xmlEndTagCallback(
     const xml::ConfigurationContext &context,
-    xml::XMLTag                     &callingTag)
+    xml::XMLTag                     &callingTag,
+    xml::TagLocation                 loc)
 {
   PRECICE_TRACE(callingTag.getName());
   if (callingTag.getNamespace() == TAG) {

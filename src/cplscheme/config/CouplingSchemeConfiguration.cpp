@@ -155,7 +155,8 @@ const PtrCouplingScheme &CouplingSchemeConfiguration::getCouplingScheme(
 
 void CouplingSchemeConfiguration::xmlTagCallback(
     const xml::ConfigurationContext &context,
-    xml::XMLTag                     &tag)
+    xml::XMLTag                     &tag,
+    xml::TagLocation                 loc)
 {
   PRECICE_TRACE(tag.getFullName());
   if (tag.getNamespace() == TAG) {
@@ -317,7 +318,8 @@ void CouplingSchemeConfiguration::xmlTagCallback(
 
 void CouplingSchemeConfiguration::xmlEndTagCallback(
     const xml::ConfigurationContext &context,
-    xml::XMLTag                     &tag)
+    xml::XMLTag                     &tag,
+    xml::TagLocation                 loc)
 {
   PRECICE_TRACE(tag.getFullName());
   if (tag.getNamespace() == TAG) {

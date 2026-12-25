@@ -132,22 +132,6 @@ Use your standard, valid preCICE configuration file — the mock needs no dedica
 
 The mock behavior can be adjusted with an optional file `precice-mock-config.xml`, placed in the same directory as the preCICE configuration file. An example is available in the preCICE repository: [precice-mock-config.xml](https://github.com/precice/precice/blob/develop/extras/mock/precice-mock-config.xml).
 
-#### Logging modes
-
-The mock supports two logging modes:
-
-- **Mock mode (default)**: Minimal output showing only essential mock behavior with simple messages prefixed by `[precice-mock]`.
-
-  ```xml
-  <logging-mode mode="mock" />
-  ```
-
-- **preCICE mode**: Verbose output that mimics the real preCICE library, showing detailed initialization, mesh setup, and shutdown messages with the `---[precice]` prefix.
-
-  ```xml
-  <logging-mode mode="precice" />
-  ```
-
 #### Data exchange modes
 
 The mock participant supports three modes for `readData()` operations. The just-in-time mapping API participates in the same machinery: `mapAndReadData()` follows the same modes as `readData()`, and `writeAndMapData()` fills the same per mesh/data buffers as `writeData()` (but is exempt from the read-size check, since just-in-time calls may use a different vertex count on every call).
