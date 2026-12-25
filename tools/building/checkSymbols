@@ -1,26 +1,61 @@
 #!python3
 
 import argparse
-import subprocess
 import pathlib
 import re
+import shutil
+import subprocess
+import sys
 
 
-def load_precice_symbols(lib: pathlib.Path) -> set[str]:
+def _load_symbols_readelf(lib: pathlib.Path) -> list[str]:
     run = subprocess.run(
         ["readelf", "--dyn-syms", "-CW", lib], check=True, stdout=subprocess.PIPE
     )
     lines = run.stdout.decode().splitlines(keepends=False)
 
-    symbols = set()
+    raw_symbols = []
     for line in lines:
         r = re.split(" +", line)
         if len(r[0]) == 0:
             r.pop(0)
         if "FUNC" not in r:
             continue
-        r = " ".join(r[7:]).strip()
+        raw_symbols.append(" ".join(r[7:]).strip())
+    return raw_symbols
 
+
+def _load_symbols_nm(lib: pathlib.Path) -> list[str]:
+    nm_run = subprocess.run(
+        ["nm", "-gU", lib], check=True, stdout=subprocess.PIPE
+    )
+    mangled = []
+    for line in nm_run.stdout.decode().splitlines(keepends=False):
+        parts = line.split()
+        # Format: <address> <type> <symbol>; 'T' denotes global text (function) symbols
+        if len(parts) >= 3 and parts[1] == "T":
+            mangled.append(parts[2])
+
+    if not mangled:
+        return []
+
+    demangle_run = subprocess.run(
+        ["c++filt"],
+        input="\n".join(mangled).encode(),
+        check=True,
+        stdout=subprocess.PIPE,
+    )
+    return [s.removeprefix("_") for s in demangle_run.stdout.decode().splitlines(keepends=False)]
+
+
+def load_precice_symbols(lib: pathlib.Path) -> set[str]:
+    if sys.platform == "darwin" or not shutil.which("readelf"):
+        raw_symbols = _load_symbols_nm(lib)
+    else:
+        raw_symbols = _load_symbols_readelf(lib)
+
+    symbols = set()
+    for r in raw_symbols:
         # we only keep precice non-tooling symbols
         if not (
             r.startswith("precice::Participant::")
