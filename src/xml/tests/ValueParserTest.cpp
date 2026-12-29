@@ -108,6 +108,36 @@ BOOST_AUTO_TEST_CASE(ParseDoubleRejectsMalformed)
 }
 
 PRECICE_TEST_SETUP(1_rank)
+BOOST_AUTO_TEST_CASE(RejectCommas)
+{
+  PRECICE_TEST();
+  double doubleValue = -1.0;
+  // A grouping locale would read these as 1, 1500 and 100000.
+  BOOST_CHECK_THROW(readValueSpecific("0,001", doubleValue), std::runtime_error);
+  BOOST_CHECK_THROW(readValueSpecific("1,500", doubleValue), std::runtime_error);
+  BOOST_CHECK_THROW(readValueSpecific("100,000", doubleValue), std::runtime_error);
+  BOOST_TEST(doubleValue == -1.0);
+
+  int intValue = -1;
+  BOOST_CHECK_THROW(readValueSpecific("1,500", intValue), std::runtime_error);
+  BOOST_TEST(intValue == -1);
+
+  Eigen::VectorXd vectorValue;
+  BOOST_CHECK_THROW(readValueSpecific("1;0,001", vectorValue), std::runtime_error);
+}
+
+PRECICE_TEST_SETUP(1_rank)
+BOOST_AUTO_TEST_CASE(ParseDoubleWithExponent)
+{
+  PRECICE_TEST();
+  double value = -1.0;
+  readValueSpecific("1e-3", value);
+  BOOST_TEST(value == 1e-3);
+  readValueSpecific("2.5E+2", value);
+  BOOST_TEST(value == 250.0);
+}
+
+PRECICE_TEST_SETUP(1_rank)
 BOOST_AUTO_TEST_CASE(ParseInt)
 {
   PRECICE_TEST();

@@ -1,6 +1,7 @@
 #include "xml/ValueParser.hpp"
 #include <boost/algorithm/string/split.hpp>
 #include <boost/algorithm/string/trim.hpp>
+#include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <vector>
@@ -8,7 +9,6 @@
 namespace precice::xml {
 
 namespace {
-constexpr static const char *PARSING_LOCALE = "en_US.UTF-8";
 
 /// Extracts a single arithmetic value, requiring the entire string to be consumed.
 template <typename T>
@@ -25,11 +25,14 @@ T parseArithmetic(const std::string &rawValue, const char *typeName)
     throw std::runtime_error{std::string("Could not parse whitespaces as ") + typeName + "."};
   }
 
-  std::istringstream iss{trimmed};
-  try {
-    iss.imbue(std::locale(PARSING_LOCALE));
-  } catch (...) {
+  // A comma is neither a decimal nor a thousands separator in a configuration value.
+  if (trimmed.find(',') != std::string::npos) {
+    throw std::runtime_error{"Could not parse value \"" + rawValue + "\" as " + typeName + ". Use \".\" as the decimal separator, without thousands separators."};
   }
+
+  // The classic locale parses the same way on every machine, whatever locales are installed.
+  std::istringstream iss{trimmed};
+  iss.imbue(std::locale::classic());
   T value{};
   iss >> value;
   if (iss.fail() || !iss.eof()) {
