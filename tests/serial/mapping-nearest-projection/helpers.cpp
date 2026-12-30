@@ -173,7 +173,7 @@ void testQuadMappingNearestProjection(bool defineEdgesExplicitly, bool useBulkFu
       participant.setMeshQuad(meshName, idA, idB, idC, idD);
     }
 
-    auto &mesh = testing::WhiteboxAccessor::impl(participant).mesh("MeshOne");
+    auto &mesh = testing::WhiteboxAccessor::mesh(testing::WhiteboxAccessor::impl(participant), "MeshOne");
     BOOST_REQUIRE(mesh.nVertices() == 4);
     if (defineEdgesExplicitly) {
       BOOST_REQUIRE(mesh.edges().size() == 4);
@@ -275,7 +275,7 @@ void testQuadMappingNearestProjectionTallKite(bool defineEdgesExplicitly, bool u
       participant.setMeshQuad(meshName, idA, idB, idC, idD);
     }
 
-    auto &mesh = testing::WhiteboxAccessor::impl(participant).mesh("MeshOne");
+    auto &mesh = testing::WhiteboxAccessor::mesh(testing::WhiteboxAccessor::impl(participant), "MeshOne");
     BOOST_REQUIRE(mesh.nVertices() == 4);
     if (defineEdgesExplicitly) {
       BOOST_REQUIRE(mesh.edges().size() == 4);
@@ -334,7 +334,7 @@ void testQuadMappingNearestProjectionWideKite(bool defineEdgesExplicitly, bool u
       participant.setMeshQuad(meshName, idA, idB, idD, idC);
     }
 
-    auto &mesh = testing::WhiteboxAccessor::impl(participant).mesh("MeshOne");
+    auto &mesh = testing::WhiteboxAccessor::mesh(testing::WhiteboxAccessor::impl(participant), "MeshOne");
     BOOST_REQUIRE(mesh.nVertices() == 4);
     if (defineEdgesExplicitly) {
       BOOST_REQUIRE(mesh.edges().size() == 4);

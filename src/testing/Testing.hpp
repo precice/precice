@@ -59,6 +59,12 @@ struct WhiteboxAccessor {
   {
     return *obj._impl;
   }
+
+  template <typename T>
+  static auto mesh(T &impl, const std::string &meshName) -> decltype(impl.mesh(meshName))
+  {
+    return impl.mesh(meshName);
+  }
 };
 
 /// equals to be used in tests. Compares two matrices using a given tolerance. Prints both operands on failure.

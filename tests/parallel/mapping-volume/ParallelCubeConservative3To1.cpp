@@ -109,7 +109,7 @@ BOOST_AUTO_TEST_CASE(ParallelCubeConservative3To1)
     participant.setMeshTetrahedron(meshName, v000, v010, v110, v111);
     participant.setMeshTetrahedron(meshName, v000, v100, v110, v111);
 
-    auto &mesh = precice::testing::WhiteboxAccessor::impl(participant).mesh("MeshTwo");
+    auto &mesh = precice::testing::WhiteboxAccessor::mesh(precice::testing::WhiteboxAccessor::impl(participant), "MeshTwo");
     BOOST_REQUIRE(mesh.nVertices() == 8);
     BOOST_REQUIRE(mesh.tetrahedra().size() == 6);
     participant.initialize();

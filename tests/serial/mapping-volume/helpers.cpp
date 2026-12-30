@@ -32,7 +32,7 @@ void testMappingVolumeOneTriangle(const std::string configFile, const TestContex
 
     BOOST_CHECK(participant.getMeshVertexSize(meshName) == 3);
 
-    auto &mesh = precice::testing::WhiteboxAccessor::impl(participant).mesh("MeshOne");
+    auto &mesh = precice::testing::WhiteboxAccessor::mesh(precice::testing::WhiteboxAccessor::impl(participant), "MeshOne");
     BOOST_REQUIRE(mesh.nVertices() == 3);
     BOOST_REQUIRE(mesh.triangles().size() == 1);
 
@@ -67,7 +67,7 @@ void testMappingVolumeOneTriangle(const std::string configFile, const TestContex
 
     // If "read" mapping, check received mesh
     if (read) {
-      auto &mesh = precice::testing::WhiteboxAccessor::impl(participant).mesh("MeshOne");
+      auto &mesh = precice::testing::WhiteboxAccessor::mesh(precice::testing::WhiteboxAccessor::impl(participant), "MeshOne");
       BOOST_REQUIRE(mesh.nVertices() == 3);
       BOOST_REQUIRE(mesh.edges().size() == 3);
       BOOST_REQUIRE(mesh.triangles().size() == 1);
@@ -187,7 +187,7 @@ void testMappingVolumeOneTetra(const std::string configFile, const TestContext &
 
     BOOST_CHECK(participant.getMeshVertexSize(meshName) == 4);
 
-    auto &mesh = precice::testing::WhiteboxAccessor::impl(participant).mesh("MeshOne");
+    auto &mesh = precice::testing::WhiteboxAccessor::mesh(precice::testing::WhiteboxAccessor::impl(participant), "MeshOne");
     // setMeshTetrahedron currently adds underlying connectivity
     BOOST_REQUIRE(mesh.nVertices() == 4);
     BOOST_REQUIRE(mesh.edges().empty());
@@ -229,7 +229,7 @@ void testMappingVolumeOneTetra(const std::string configFile, const TestContext &
 
     // If "read" mapping, check received mesh, including connectivity
     if (read) {
-      auto &mesh = precice::testing::WhiteboxAccessor::impl(participant).mesh("MeshOne");
+      auto &mesh = precice::testing::WhiteboxAccessor::mesh(precice::testing::WhiteboxAccessor::impl(participant), "MeshOne");
       BOOST_CHECK(mesh.nVertices() == 4);
       BOOST_CHECK(mesh.edges().size() == 6);
       BOOST_CHECK(mesh.triangles().size() == 4);
@@ -303,7 +303,7 @@ void testMappingVolumeOneTetraConservative(const std::string configFile, const T
 
     BOOST_CHECK(participant.getMeshVertexSize(meshName) == 4);
 
-    auto &mesh = precice::testing::WhiteboxAccessor::impl(participant).mesh("MeshTwo");
+    auto &mesh = precice::testing::WhiteboxAccessor::mesh(precice::testing::WhiteboxAccessor::impl(participant), "MeshTwo");
     // setMeshTetrahedron currently adds underlying connectivity
     BOOST_REQUIRE(mesh.nVertices() == 4);
     BOOST_REQUIRE(mesh.edges().empty());

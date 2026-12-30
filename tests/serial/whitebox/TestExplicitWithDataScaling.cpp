@@ -41,7 +41,7 @@ BOOST_AUTO_TEST_CASE(TestExplicitWithDataScaling)
     auto velocitiesID = "Velocities";
     while (cplInterface.isCouplingOngoing()) {
       std::vector<double> data;
-      for (size_t i = 0; i < testing::WhiteboxAccessor::impl(cplInterface).mesh("Test-Square-One").nVertices(); ++i) {
+      for (size_t i = 0; i < testing::WhiteboxAccessor::mesh(testing::WhiteboxAccessor::impl(cplInterface), "Test-Square-One").nVertices(); ++i) {
         data.push_back(i);
         data.push_back(i);
       }
@@ -62,7 +62,7 @@ BOOST_AUTO_TEST_CASE(TestExplicitWithDataScaling)
 
     auto velocitiesID = "Velocities";
     while (cplInterface.isCouplingOngoing()) {
-      const auto size = testing::WhiteboxAccessor::impl(cplInterface).mesh("Test-Square-Two").nVertices();
+      const auto size = testing::WhiteboxAccessor::mesh(testing::WhiteboxAccessor::impl(cplInterface), "Test-Square-Two").nVertices();
 
       std::vector<double> expected;
       for (size_t i = 0; i < size; ++i) {
