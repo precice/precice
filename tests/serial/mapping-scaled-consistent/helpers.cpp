@@ -43,7 +43,7 @@ void testQuadMappingScaledConsistent(const std::string configFile, const TestCon
 
     participant.setMeshQuad(meshOneID, idA, idB, idC, idD);
 
-    auto &mesh = testing::WhiteboxAccessor::impl(participant).mesh("MeshOne");
+    auto &mesh = testing::WhiteboxAccessor::mesh(testing::WhiteboxAccessor::impl(participant), "MeshOne");
     BOOST_REQUIRE(mesh.nVertices() == 4);
     BOOST_REQUIRE(mesh.edges().empty());
     BOOST_REQUIRE(mesh.triangles().size() == 2);
@@ -145,7 +145,7 @@ void testQuadMappingScaledConsistentVolumetric(const std::string configFile, con
     participant.setMeshTriangle(meshOneID, idA, idD, idExtra);
     participant.setMeshTriangle(meshOneID, idB, idC, idExtra);
 
-    auto &mesh = testing::WhiteboxAccessor::impl(participant).mesh("MeshOne");
+    auto &mesh = testing::WhiteboxAccessor::mesh(testing::WhiteboxAccessor::impl(participant), "MeshOne");
     BOOST_REQUIRE(mesh.nVertices() == 5);
     BOOST_REQUIRE(mesh.triangles().size() == 3);
 
@@ -252,7 +252,7 @@ void testTetraScaledConsistentVolumetric(const std::string configFile, const Tes
     participant.setMeshTetrahedron(meshOneID, idA, idB, idD, idExtra);
     participant.setMeshTetrahedron(meshOneID, idC, idB, idD, idExtra);
 
-    auto &mesh = testing::WhiteboxAccessor::impl(participant).mesh("MeshOne");
+    auto &mesh = testing::WhiteboxAccessor::mesh(testing::WhiteboxAccessor::impl(participant), "MeshOne");
     BOOST_REQUIRE(mesh.nVertices() == 5);
     BOOST_REQUIRE(mesh.tetrahedra().size() == 2);
 

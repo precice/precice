@@ -102,7 +102,7 @@ BOOST_DATA_TEST_CASE(NearestProjectionRePartitioning,
       std::vector<int> vertexIDs(numberOfVertices);
       participant.setMeshVertices(meshName, positions, vertexIDs);
       participant.initialize();
-      BOOST_TEST(precice::testing::WhiteboxAccessor::impl(participant).mesh("Nodes").triangles().size() == 15);
+      BOOST_TEST(precice::testing::WhiteboxAccessor::mesh(precice::testing::WhiteboxAccessor::impl(participant), "Nodes").triangles().size() == 15);
       participant.advance(1.0);
       participant.finalize();
     }

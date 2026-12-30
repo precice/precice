@@ -41,6 +41,9 @@ class CouplingSchemeConfiguration;
 namespace mesh {
 class Mesh;
 } // namespace mesh
+namespace testing {
+struct WhiteboxAccessor;
+} // namespace testing
 
 namespace impl {
 
@@ -280,12 +283,6 @@ public:
 
   ///@}
 
-  /**
-   * @brief Allows to access a registered mesh
-   */
-  /// @todo try to remove or make private. See https://github.com/precice/precice/issues/1269
-  const mesh::Mesh &mesh(const std::string &meshName) const;
-
   struct MappedSamples {
     int write, read;
   };
@@ -505,9 +502,13 @@ private:
   /// Right now, that's required in parallel runs on received meshes
   bool requiresUserDefinedAccessRegion(std::string_view meshName) const;
 
+  /// Allows to access a registered mesh
+  const mesh::Mesh &mesh(const std::string &meshName) const;
+
   /// To allow white box tests.
   friend struct Integration::Serial::Whitebox::TestConfigurationPeano;
   friend struct Integration::Serial::Whitebox::TestConfigurationComsol;
+  friend struct testing::WhiteboxAccessor;
 
   std::unique_ptr<profiling::Event> _solverInitEvent;
   std::unique_ptr<profiling::Event> _solverAdvanceEvent;
