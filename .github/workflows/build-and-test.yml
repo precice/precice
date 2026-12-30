@@ -76,6 +76,7 @@ jobs:
             CONFIG: Bare
             CXX: 'g++'
             TYPE: Release
+            UNITY: 'OFF'
           - IMAGE: 'ubuntu-2404'
             CONFIG: MPI
             CXX: 'g++'
@@ -150,9 +151,10 @@ jobs:
           Ginkgo: ${{ contains(matrix.CONFIG, 'Ginkgo') }}
           KokkosKernels: ${{ contains(matrix.CONFIG, 'KokkosKernels') }}
           COMPRESS: ${{ contains(matrix.CONFIG, 'LZMA') }}
+          UNITY: ${{ matrix.UNITY || 'ON' }}
         run: |
           cmake --version
-          cmake -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=${{ matrix.TYPE }} -DPRECICE_FEATURE_MPI_COMMUNICATION=${{ env.MPI }} -DPRECICE_FEATURE_PETSC_MAPPING=${{ env.PETSc }} -DPRECICE_FEATURE_GINKGO_MAPPING=${{ env.Ginkgo }} -DPRECICE_FEATURE_KOKKOS_KERNELS_MAPPING=${{ env.KokkosKernels }} -DPRECICE_FEATURE_PROFILING_COMPRESSION=${{ env.COMPRESS }} -DPRECICE_FEATURE_LIBBACKTRACE_STACKTRACES=ON -DPRECICE_BUILD_BENCHMARKS=ON  -DCMAKE_EXE_LINKER_FLAGS="${{ matrix.COVFLAGS }}" ..
+          cmake -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=${{ matrix.TYPE }} -DPRECICE_FEATURE_MPI_COMMUNICATION=${{ env.MPI }} -DPRECICE_FEATURE_PETSC_MAPPING=${{ env.PETSc }} -DPRECICE_FEATURE_GINKGO_MAPPING=${{ env.Ginkgo }} -DPRECICE_FEATURE_KOKKOS_KERNELS_MAPPING=${{ env.KokkosKernels }} -DPRECICE_FEATURE_PROFILING_COMPRESSION=${{ env.COMPRESS }} -DPRECICE_FEATURE_LIBBACKTRACE_STACKTRACES=ON -DPRECICE_BUILD_BENCHMARKS=ON -DPRECICE_BUILD_UNITY=${{ env.UNITY }} -DCMAKE_EXE_LINKER_FLAGS="${{ matrix.COVFLAGS }}" ..
       - name: Enable compiler annotations
         uses: electronjoe/gcc-problem-matcher@v1
         if: ${{ matrix.IMAGE == 'archlinux' }}
